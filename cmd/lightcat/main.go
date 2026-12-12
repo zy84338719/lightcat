@@ -211,7 +211,7 @@ func run(args []string) error {
 			}
 			// 循环交给 oekit/concurrency/loop：一轮 panic 不会带走整个循环
 			//（手写 ticker 时一轮 poll 炸了，ontweb 采集就永久停摆且无告警）。
-			loop.Run(ctx, loop.Config{Interval: cfg.OntWebInterval, Name: "ontweb-poll"}, func(context.Context) {
+			loop.Run(ctx, loop.Config{Interval: cfg.OntWebInterval, IntervalMode: loop.IntervalAfterCompletion, Name: "ontweb-poll"}, func(context.Context) {
 				poll()
 			})
 		})
@@ -446,7 +446,7 @@ func run(args []string) error {
 	// 静态路径优先于 NewHertzEngine 的 "/*any" 兜底，不会被面板 mux 截走。
 	// 不需要鉴权 —— k8s 探针不带 cookie，也不该需要。
 	for _, e := range dedupEngines(panelEngine, acsEngine) {
-		web.RegisterHealthRoutes(e, st)
+		web.RegisterHealthRoutes(e, st, cfg.FilesDir)
 	}
 
 	async.GoSafe(func() {

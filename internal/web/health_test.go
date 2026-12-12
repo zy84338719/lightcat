@@ -44,7 +44,7 @@ func startHealthServer(t *testing.T) (string, *store.Store) {
 	fallback := adaptor.HertzHandler(mux)
 	e.Any("/", fallback)
 	e.Any("/*any", fallback)
-	RegisterHealthRoutes(e, st)
+	RegisterHealthRoutes(e, st, t.TempDir())
 
 	go func() { _ = e.Run() }()
 	t.Cleanup(func() {

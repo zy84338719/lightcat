@@ -112,7 +112,7 @@ func New(st *store.Store, log *slog.Logger, webhookURL string, th Thresholds, co
 			Delay:       webhookBaseDelay,
 			MaxDelay:    webhookMaxDelay,
 			Exponential: true,
-			Jitter:      webhookJitter,
+			JitterRatio: webhookJitterRatio,
 			Retryable:   retryablePushErr,
 		},
 		budget: webhookTotalBudget,
@@ -246,7 +246,7 @@ const (
 	webhookAttempts    = 3 // 总尝试次数（含首次）：首次 + 2 次重试
 	webhookBaseDelay   = 2 * time.Second
 	webhookMaxDelay    = 8 * time.Second
-	webhookJitter      = 500 * time.Millisecond
+	webhookJitterRatio = 0.25 // 比例抖动：指数退避下固定 Jitter 在高档占比趋零（oekit retry 新特性）
 	webhookTotalBudget = 30 * time.Second // 单条告警推送的总时长上限
 )
 

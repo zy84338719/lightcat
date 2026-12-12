@@ -29,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oekit/concurrency/retry"
 	"github.com/zy84338719/lightcat/internal/ontweb"
 	"github.com/zy84338719/lightcat/internal/store"
 )
@@ -847,11 +848,15 @@ func (s *NtfySender) post(server, topic, token, title, body string, priority int
 	}
 	u := fmt.Sprintf("%s/%s?title=%s&priority=%d&markdown=yes&tags=%s",
 		server, topic, url.QueryEscape(title), priority, url.QueryEscape(strings.Join(tags, ",")))
-	var lastErr error
-	for attempt := 0; attempt < 2; attempt++ {
-		if attempt > 0 {
-			time.Sleep(3 * time.Second)
-		}
+	// oekit retry：指数退避 + 比例抖动（固定抖动在高档占比趋零，打散不了风暴）
+	return retry.Do(context.Background(), retry.Config{
+		Attempts:     2,
+		Delay:        3 * time.Second,
+		MaxDelay:     10 * time.Second,
+		Exponential:  true,
+		JitterRatio:  0.3,
+		Retryable:    func(err error) bool { return err != nil },
+	}, func(attempt int) error {
 		req, err := http.NewRequest(http.MethodPost, u, strings.NewReader(body))
 		if err != nil {
 			return err
@@ -867,16 +872,16 @@ func (s *NtfySender) post(server, topic, token, title, body string, priority int
 		req.Header.Set("User-Agent", "LightCat-Redial/Ntfy")
 		resp, err := s.hc.Do(req)
 		if err != nil {
-			lastErr = err
-			continue
+			return err
 		}
-		resp.Body.Close()
-		if resp.StatusCode == 200 || resp.StatusCode == 201 || resp.StatusCode == 204 {
+		defer resp.Body.Close()
+		switch resp.StatusCode {
+		case 200, 201, 204:
 			return nil
+		default:
+			return fmt.Errorf("ntfy HTTP %d", resp.StatusCode)
 		}
-		lastErr = fmt.Errorf("ntfy HTTP %d", resp.StatusCode)
-	}
-	return lastErr
+	})
 }
 
 func buildNtfyMessage(ev NtfyEvent) (title, body string, priority int, tags []string) {

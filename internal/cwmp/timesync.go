@@ -129,7 +129,7 @@ func (s *Server) StartTimeSync(ctx context.Context) {
 	if s.cfg.TimeSyncInterval <= 0 {
 		return
 	}
-	s.goBg(func() {
+	s.goBg("timesync", func() {
 		s.SyncTimes(ctx)
 		t := time.NewTicker(s.cfg.TimeSyncInterval)
 		defer t.Stop()

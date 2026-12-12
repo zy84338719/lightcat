@@ -163,7 +163,7 @@ func (s *Server) startSweep(ctx context.Context) {
 	s.sweeping = true
 	s.sweepMu.Unlock()
 
-	s.goBg(func() {
+	s.goBg("offline-sweep-round", func() {
 		defer func() {
 			s.sweepMu.Lock()
 			s.sweeping = false
@@ -237,7 +237,7 @@ func (s *Server) SweepOffline(ctx context.Context) (probed, offlined int) {
 			attempt := d.ProbeCount + 1
 			elapsed := dec.Elapsed
 			dev := d
-			s.goBg(func() {
+			s.goBg("offline-probe", func() {
 				defer release()
 				err := s.connectionRequestCtx(ctx, dev)
 				at := time.Now()

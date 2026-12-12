@@ -345,13 +345,14 @@ func NewServer(st *store.Store, cfg Config, log *slog.Logger) *Server {
 // 不设置时退回 async.GoSafe —— 各自为政的协程没人能等，只能各写各的 recover。
 func WithBackground(s *Server, bg *gopool.Pool) { s.bg = bg }
 
-// goBg 提交后台任务：有池走池（可排空），没有就退回 async.GoSafe。
-func (s *Server) goBg(f func()) {
+// goBg 提交后台任务：有池走池（可排空），没有就退回 async.GoSafeLabeled。
+// 带 task 名：panic 汇报能按任务聚合（oekit/concurrency 新特性）。
+func (s *Server) goBg(task string, f func()) {
 	if s.bg != nil {
 		s.bg.Go(f)
 		return
 	}
-	async.GoSafe(f)
+	async.GoSafeLabeled(task, f)
 }
 
 // StartJanitor 起后台清理：超时会话、离线巡检。
@@ -363,14 +364,17 @@ func (s *Server) goBg(f func()) {
 // 进程不崩，但那会**把循环协程一起带走** —— 离线巡检从此静默停摆，设备离线永远
 // 不会被判出来，还没有任何告警（TestJanitorSurvivesPanicInTick 钉的就是这个）。
 func (s *Server) StartJanitor(ctx context.Context) {
-	s.goBg(func() { s.sess.janitor(ctx, 30*time.Second) })
+	s.goBg("session-janitor", func() { s.sess.janitor(ctx, 30*time.Second) })
 	// 任务派发：有任务排队就主动 Connection Request 把设备叫起来
 	// （我们发起的动作不该干等设备周期上报，见 dispatch.go）。
 	if s.cfg.TaskWakeInterval > 0 {
-		s.goBg(func() {
+		s.goBg("task-dispatch", func() {
+			// IntervalAfterCompletion：派发一轮可能要唤醒很多设备，
+			// 「本轮结束再计时」避免 tick 叠上来把设备叫个不停。
 			loop.Run(ctx, loop.Config{
-				Interval: s.cfg.TaskWakeInterval,
-				Name:     "task-dispatch",
+				Interval:      s.cfg.TaskWakeInterval,
+				IntervalMode:  loop.IntervalAfterCompletion,
+				Name:          "task-dispatch",
 			}, func(ctx context.Context) {
 				s.DispatchPendingTasks(ctx)
 			})
@@ -378,10 +382,13 @@ func (s *Server) StartJanitor(ctx context.Context) {
 	}
 	// 时间校准：定时确认 NTP / 时区配置在位（吸收自上游 go-acs）
 	s.StartTimeSync(ctx)
-	s.goBg(func() {
+	s.goBg("offline-sweep", func() {
+		// IntervalAfterCompletion：离线探测有并发闸，一轮可能跑很久；
+		// 固定节奏会把下一轮 tick 堆上来。完成后再计时更稳。
 		loop.Run(ctx, loop.Config{
-			Interval: s.cfg.OfflineCheckInterval,
-			Name:     "offline-sweep",
+			Interval:      s.cfg.OfflineCheckInterval,
+			IntervalMode:  loop.IntervalAfterCompletion,
+			Name:          "offline-sweep",
 		}, func(ctx context.Context) {
 			// 在线状态：按设备自己上报的周期判定，超期先主动探测几次，
 			// 还是没回音才标离线（规则与边界见 offline.go）

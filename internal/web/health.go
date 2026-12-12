@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app/server"
@@ -40,18 +42,39 @@ const healthCheckTimeout = 2 * time.Second
 //
 // 路由优先级：这三个是 Hertz 静态路径注册，优先于 NewHertzEngine 里的
 // "/*any" 兜底（radix 树里静态段优先于通配），所以不会被面板 mux 截走。
-func RegisterHealthRoutes(e *server.Hertz, st *store.Store) {
+//
+// 降级语义（oekit health.Degraded）：软依赖挂了不摘流量、HTTP 仍 200，
+// 但 data.status = degraded，监控能看见；硬依赖（SQLite）挂了才 readiness 失败。
+func RegisterHealthRoutes(e *server.Hertz, st *store.Store, filesDir string) {
+	checkers := []*health.Checker{
+		// 就绪探针唯一要验的**硬依赖**是 SQLite。SQLite 不吃 TCP，
+		// 所以检查方式是 ping 而不是 dial —— 真去开连接反而可能撞上文件锁。
+		health.NamedChecker("sqlite", func(ctx context.Context) error {
+			ctx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
+			defer cancel()
+			return st.Ping(ctx)
+		}),
+	}
+	// 软依赖：固件/备份目录可写。挂了只降级不摘流量——
+	// 设备侧 CWMP / 面板仍可服务，只是发不了固件、收不了配置备份。
+	if filesDir != "" {
+		checkers = append(checkers, health.NamedChecker("files_dir", func(ctx context.Context) error {
+			dir := filesDir
+			info, err := os.Stat(dir)
+			if err != nil {
+				return health.Degraded(fmt.Errorf("固件目录不可用: %w", err))
+			}
+			if !info.IsDir() {
+				return health.Degraded(fmt.Errorf("固件路径不是目录: %s", dir))
+			}
+			return nil
+		}))
+	}
 	health.RegisterHealthRoutes(e,
 		health.WithPingPath(PingPath),
 		health.WithHealthPath(HealthPath),
 		health.WithVersionPath(VersionPath),
-		// 就绪探针唯一要验的依赖就是 SQLite。SQLite 不吃 TCP，
-		// 所以检查方式是 ping 而不是 dial —— 真去开连接反而可能撞上文件锁。
-		health.WithCheckers(health.NamedChecker("sqlite", func(ctx context.Context) error {
-			ctx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
-			defer cancel()
-			return st.Ping(ctx)
-		})),
+		health.WithCheckers(checkers...),
 		health.WithCheckTimeout(healthCheckTimeout),
 	)
 }
