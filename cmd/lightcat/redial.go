@@ -1,0 +1,189 @@
+// `lightcat redial …`：重拨管家 CLI（对齐 luci-app-modem-redial 的命令行能力）。
+//
+// 面板里能做的事，无界面环境（群晖 / PVE / Docker / 路由器 SSH）也能做：
+// 查状态、立刻重拨换 IP、测 UDP、测 Ntfy、看/清 QoS 日志、跑 QoS 监测守护。
+//
+// 用法：
+//
+//	lightcat redial --status
+//	lightcat redial --start [--wan 2_INTERNET_R_VID_3961] [--delay 3]
+//	lightcat redial --cron
+//	lightcat redial --test-udp
+//	lightcat redial --test-ntfy
+//	lightcat redial --show-qos-log | --clear-qos-log | --show-live-qos-log
+//	lightcat redial --watchdog
+//
+// 光猫账号密码：-url/-user/-pass，或环境变量 ONT_URL / ONT_USER / ONT_PASSWORD。
+// 配置与面板共用 settings 表（-db 指定同一个库）。
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/zy84338719/lightcat/internal/redial"
+	"github.com/zy84338719/lightcat/internal/store"
+)
+
+func runRedial(args []string) error {
+	fs := flag.NewFlagSet("redial", flag.ExitOnError)
+	var (
+		dbPath = fs.String("db", "lightcat.db", "SQLite 文件（与主程序 / 面板共用）")
+		base   = fs.String("url", os.Getenv("ONT_URL"), "光猫 Web 地址（默认 ONT_URL）")
+		user   = fs.String("user", os.Getenv("ONT_USER"), "光猫账号（默认 ONT_USER）")
+		pass   = fs.String("pass", os.Getenv("ONT_PASSWORD"), "光猫密码（默认 ONT_PASSWORD）")
+		wan    = fs.String("wan", "", "目标 WAN 名称子串（默认取库里 redial_wan）")
+		delay  = fs.Int("delay", 0, "断开等待秒数（默认取库里 redial_pause_sec）")
+
+		doStatus  = fs.Bool("status", false, "查询光猫状态（JSON）")
+		doStart   = fs.Bool("start", false, "立即执行一次重拨换 IP")
+		doCron    = fs.Bool("cron", false, "定时任务模式（严格遵循 enabled/cron_enabled）")
+		doTestUDP = fs.Bool("test-udp", false, "测试当前网络 UDP 连通性并输出 JSON")
+		doTestNtfy = fs.Bool("test-ntfy", false, "发送测试 Ntfy 消息并输出 JSON")
+		doShowQoS = fs.Bool("show-qos-log", false, "输出 QoS 触发历史日志")
+		doClearQoS = fs.Bool("clear-qos-log", false, "清空 QoS 触发历史日志")
+		doLiveQoS = fs.Bool("show-live-qos-log", false, "输出最近一轮 UDP 实时看板")
+		doWatchdog = fs.Bool("watchdog", false, "运行 UDP 连通性监测守护（前台，Ctrl-C 退出）")
+	)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	needStore := *doStart || *doCron || *doStatus || *doTestNtfy ||
+		*doShowQoS || *doClearQoS || *doLiveQoS || *doWatchdog
+	if !needStore && !*doTestUDP {
+		fs.Usage()
+		return fmt.Errorf("请指定一个动作：--status / --start / --cron / --test-udp / --test-ntfy / --show-qos-log / --clear-qos-log / --show-live-qos-log / --watchdog")
+	}
+
+	var st *store.Store
+	var err error
+	if needStore {
+		st, err = store.Open(*dbPath)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+	}
+
+	creds := redial.DeviceCreds{URL: *base, User: *user, Pass: *pass}
+	if creds.URL == "" {
+		creds.URL = "http://192.168.1.1"
+	}
+	mgr := redial.New(redial.Options{Store: st, Creds: creds})
+
+	// 一次性探测 UDP 不依赖库
+	if *doTestUDP {
+		cfg := redial.LoadConfig(st)
+		round := redial.ProbeAll(cfg.QoSTargets, redial.DefaultUdpTimeout, false)
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(map[string]any{
+			"any_ok":     round.AnyOK,
+			"all_failed": round.AllFailed,
+			"working":    round.Working,
+			"results":    round.Results,
+			"text":       redial.FormatQoS(round),
+		})
+	}
+
+	if *doShowQoS {
+		fmt.Print(redial.FormatQoSLog(mgr.QoSLog()))
+		return nil
+	}
+	if *doClearQoS {
+		mgr.ClearQoSLog()
+		fmt.Println("QoS 日志已清空")
+		return nil
+	}
+	if *doLiveQoS {
+		round, _ := mgr.Logs().QoS()
+		fmt.Print(redial.FormatQoS(round))
+		return nil
+	}
+	if *doTestNtfy {
+		if err := mgr.TestNtfy(); err != nil {
+			enc := json.NewEncoder(os.Stdout)
+			_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+			return err
+		}
+		enc := json.NewEncoder(os.Stdout)
+		return enc.Encode(map[string]any{"ok": true, "message": "测试通知已发送"})
+	}
+	if *doStatus {
+		stt := mgr.QueryStatus(true)
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(stt)
+	}
+
+	// 触发重拨的公共路径
+	trigger := func(source redial.TriggerSource) error {
+		cfg := redial.LoadConfig(st)
+		targetWan := *wan
+		if targetWan == "" {
+			targetWan = cfg.WANName
+		}
+		pause := *delay
+		if pause <= 0 {
+			pause = cfg.PauseSec
+		}
+		devID := int64(0)
+		if cfg.PrimaryDevice != "" {
+			fmt.Sscanf(cfg.PrimaryDevice, "%d", &devID)
+		}
+		// 配置了启用开关才允许 cron 模式跑（与参考实现 --cron 口径一致）
+		if source == redial.TriggerCron && !cfg.Enabled {
+			return fmt.Errorf("插件未启用（redial_enabled=0），--cron 跳过")
+		}
+		if source == redial.TriggerCron && !cfg.CronEnabled {
+			return fmt.Errorf("定时重拨未启用（redial_cron_enabled=0），--cron 跳过")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		res, err := mgr.Run(ctx, redial.Request{
+			DeviceID: devID,
+			WANName:  targetWan,
+			PauseSec: pause,
+			Source:   source,
+		})
+		if err != nil {
+			return err
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(map[string]any{
+			"success":     res.Success,
+			"old_ip":      res.OldIP,
+			"new_ip":      res.NewIP,
+			"wan":         res.WANName,
+			"elapsed_sec": int(res.Elapsed.Seconds()),
+			"fail_reason": res.FailReason,
+			"recovered":   res.Recovered,
+		})
+	}
+
+	if *doStart {
+		return trigger(redial.TriggerManual)
+	}
+	if *doCron {
+		return trigger(redial.TriggerCron)
+	}
+	if *doWatchdog {
+		fmt.Println("[*] [UDP Watchdog] 启动 UDP QoS 连通性监测守护（Ctrl-C 退出）...")
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		mgr.Start(ctx) // 内含定时 + QoS 两个循环
+		// 定时循环也在跑；watchdog 语义下主要看 QoS。等 ctx 取消。
+		<-ctx.Done()
+		fmt.Println("[*] [UDP Watchdog] 已退出")
+		return nil
+	}
+	return nil
+}

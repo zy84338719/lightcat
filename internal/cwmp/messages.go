@@ -324,3 +324,15 @@ func FileTypeOf(kind string) string {
 		return "1 Firmware Upgrade Image"
 	}
 }
+
+// AddObjectBody 构造 AddObject 请求（创建设备上的一个对象实例）。
+func AddObjectBody(objectName, parameterKey string) string {
+	return `<cwmp:AddObject><ObjectName>` + esc(objectName) + `</ObjectName><ParameterKey>` +
+		esc(parameterKey) + `</ParameterKey></cwmp:AddObject>`
+}
+
+// DeleteObjectBody 构造 DeleteObject 请求（删除设备上的一个对象实例）。
+func DeleteObjectBody(objectName, parameterKey string) string {
+	return `<cwmp:DeleteObject><ObjectName>` + esc(objectName) + `</ObjectName><ParameterKey>` +
+		esc(parameterKey) + `</ParameterKey></cwmp:DeleteObject>`
+}

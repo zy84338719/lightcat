@@ -68,11 +68,115 @@
     {{else}}{{T "设备当前离线，需要它配合的操作都不可用；它恢复上报后按钮会自动恢复。删除设备只是删本地记录，随时可用。"}}{{end}}
   </div>
   {{if .WebOnly}}
-  <div class="notice">{{T "该设备经 Web 适配通道接入（只读）：信息、光功率、终端都来自光猫 Web 界面；重启 / 唤醒 / 改配置需要设备配合的操作要等真 TR-069 接入后才可用。"}}</div>
+  <div class="notice">{{T "该设备经 Web 适配通道接入：信息、光功率、终端都来自光猫 Web 界面；重启 / 唤醒 / 改配置需要设备配合的操作要等真 TR-069 接入后才可用。重拨换 IP 走 Web 写通道，这里可以直接用。"}}</div>
   {{end}}
 
   {{if .Notice}}
   <div class="notice {{if not .NoticeErr}}ok{{end}}">{{TS .Notice}}</div>
+  {{end}}
+
+  {{if .Redial.Available}}
+  <h2 id="redial">{{icon "zap"}}{{T "重拨换 IP"}}</h2>
+  <div class="hint">
+    {{T "通过光猫 Web 后台把拨号方式在 Manual / AlwaysOn 之间切一圈，强制重新拨号拿新公网 IP。用来解除运营商绑定在当前 IP 上的 UDP QoS 限速。约 20 秒完成，结束会自动退出登录释放单用户会话锁。"}}
+  </div>
+
+  {{if .Redial.Status}}
+  <div class="tablewrap" style="margin-bottom:10px">
+    <table>
+      <thead>
+        <tr>
+          <th>{{T "当前公网 IP"}}</th>
+          <th>{{T "连接状态"}}</th>
+          <th>{{T "拨号模式"}}</th>
+          <th>{{T "目标 WAN"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono" id="redial-ip">{{TS .Redial.Status.IP}}</td>
+          <td id="redial-conn"><span class="badge {{if eq .Redial.Status.Status "已连接"}}on{{else}}failed{{end}}">{{TS .Redial.Status.Status}}</span></td>
+          <td id="redial-trigger">{{TS .Redial.Status.Trigger}}</td>
+          <td class="mono" id="redial-wan">{{.Redial.Status.WAN}}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+
+  <div class="actionbar">
+    <form method="post" action="/devices/{{.Device.ID}}/redial"
+          data-confirm='{{T "确定要立即重拨换 IP 吗？当前公网 IP 会断开约 20 秒，期间网络短暂中断。"}}'>
+      <button type="submit" {{if .Redial.Running}}disabled title='{{T "正在重拨中…"}}'{{end}}>
+        {{if .Redial.Running}}{{T "重拨中…"}}{{else}}{{T "立即重拨换 IP"}}{{end}}
+      </button>
+    </form>
+    <form method="post" action="/devices/{{.Device.ID}}/redial/status">
+      <button type="submit" class="ghost">{{T "刷新状态"}}</button>
+    </form>
+    <form method="post" action="/devices/{{.Device.ID}}/redial/log/clear">
+      <button type="submit" class="ghost">{{T "清空日志"}}</button>
+    </form>
+    {{if .Redial.Cooldown}}
+    <span class="hint">{{T "冷却中，剩余 %d 秒（QoS 监测避让）" .Redial.Cooldown}}</span>
+    {{end}}
+  </div>
+  <pre id="redial-log" class="mono" style="max-height:280px;overflow:auto;background:#0f1419;color:#c9d1d9;padding:12px;border-radius:8px;font-size:12px">{{T "（尚未触发重拨；点上方按钮后这里会实时刷新执行日志）"}}</pre>
+  <div id="redial-done" class="notice ok" style="display:none">{{T "重拨完成，5 秒后自动收起日志（点「立即重拨换 IP」可再次触发）"}}</div>
+  <script>
+  (function () {
+    var el = document.getElementById('redial-log');
+    if (!el) return;
+    var doneBar = document.getElementById('redial-done');
+    var url = '/devices/{{.Device.ID}}/redial/log';
+    var hideTimer = null;
+    function tick() {
+      fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.lines && d.lines.length) {
+          el.textContent = d.lines.join('\n');
+          el.scrollTop = el.scrollHeight;
+        }
+        if (d && d.running) {
+          if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+          setTimeout(tick, 1000);
+        } else if (d && d.done && d.success && doneBar) {
+          // 成功后 5 秒自动收起（与参考实现一致）；失败保留日志供排查
+          doneBar.style.display = '';
+          if (!hideTimer) hideTimer = setTimeout(function () { doneBar.style.display = 'none'; }, 5000);
+        }
+      }).catch(function () {});
+    }
+    tick();
+    setInterval(tick, 4000);
+
+    // 刷新状态卡片（不整页刷新）；文案来自服务端 JSON 的 raw_* 字段，不在 JS 里写中文
+    var refreshForms = document.querySelectorAll('form[action$="/redial/status"]');
+    refreshForms.forEach(function (f) {
+      f.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        fetch(f.action, {method: 'POST', credentials: 'same-origin'}).then(function () {
+          return fetch('/devices/{{.Device.ID}}/redial/status?force=1', {credentials: 'same-origin'});
+        }).then(function (r) { return r.json(); }).then(function (st) {
+          var ip = document.getElementById('redial-ip');
+          var conn = document.getElementById('redial-conn');
+          var trig = document.getElementById('redial-trigger');
+          var wan = document.getElementById('redial-wan');
+          if (ip) ip.textContent = st.ip || '—';
+          var ok = st.raw_status === 'Connected';
+          if (conn) {
+            conn.innerHTML = '';
+            var span = document.createElement('span');
+            span.className = 'badge ' + (ok ? 'on' : 'failed');
+            span.textContent = st.status || '—';
+            conn.appendChild(span);
+          }
+          if (trig) trig.textContent = st.trigger || '—';
+          if (wan) wan.textContent = st.wan || '—';
+        }).catch(function () {});
+      });
+    });
+  })();
+  </script>
   {{end}}
 
   {{if .Alerts}}
@@ -125,12 +229,15 @@
   <h2>{{icon "share"}}WAN {{T "连接"}}</h2>
   <div class="hint" style="margin-bottom:10px">
     {{T "共 %d 条连接，已连接 %d 条。" (len .Wan) .WanConnected}}
+    {{if .WanForms}}
+    <button type="button" class="ghost" data-modal="wan-edit" style="margin-left:10px">{{T "编辑 WAN"}}</button>
+    {{end}}
   </div>
   <div class="tablewrap">
   <table>
     <thead>
       <tr><th>{{T "连接"}}</th><th>{{T "状态"}}</th><th>IP / {{T "掩码"}}</th><th>{{T "网关"}}</th><th>MAC</th>
-          <th>{{T "寻址 / NAT"}}</th><th>{{T "业务"}}</th><th>VLAN</th><th>{{T "时长"}}</th><th>{{T "采集"}}</th></tr>
+          <th>{{T "寻址 / NAT"}}</th><th>{{T "业务"}}</th><th>VLAN</th><th>{{T "时长"}}</th><th>{{T "采集"}}</th><th></th></tr>
     </thead>
     <tbody>
       {{range .Wan}}
@@ -149,11 +256,43 @@
         <td class="mono nowrap">{{if .VLAN}}{{.VLAN}}{{else}}-{{end}}</td>
         <td class="mono nowrap">{{if .Uptime}}{{.Uptime}}{{else}}-{{end}}</td>
         <td class="mono nowrap hint">{{fmtTimeShort .Updated}}</td>
+        <td>
+          {{if .Path}}
+          <form method="post" action="/devices/{{$.Device.ID}}/wan/delete" style="display:inline"
+                data-confirm='{{T "确定删除这条 WAN 连接吗？设备会立刻断开该连接（上网业务会中断）。"}}'>
+            <input type="hidden" name="path" value="{{.Path}}">
+            <button type="submit" class="danger" style="padding:2px 8px;font-size:12px">{{T "删除"}}</button>
+          </form>
+          {{end}}
+        </td>
       </tr>
       {{end}}
     </tbody>
   </table>
   </div>
+
+  <details style="margin-top:10px">
+    <summary style="cursor:pointer">{{T "新增 WAN 连接"}}</summary>
+    <form method="post" action="/devices/{{.Device.ID}}/wan/add" class="searchbar" style="margin-top:10px;flex-wrap:wrap;gap:8px">
+      <select name="kind" required>
+        <option value="ip_routed">{{T "IP 路由"}}</option>
+        <option value="ip_bridged">{{T "IP 桥接"}}</option>
+        <option value="ppp_routed">PPPoE {{T "路由"}}</option>
+        <option value="ppp_bridged">PPPoE {{T "桥接"}}</option>
+      </select>
+      <select name="service">
+        <option>INTERNET</option><option>TR069</option><option>TR069_INTERNET</option>
+        <option>IPTV</option><option>VOIP</option><option>OTHER</option>
+      </select>
+      <input type="number" name="vlan" value="0" min="0" max="4094" placeholder="VLAN" style="width:90px">
+      <input type="text" name="name" placeholder='{{T "连接名（留空自动生成）"}}' style="width:180px">
+      <input type="text" name="username" placeholder="PPPoE {{T "用户名"}}" style="width:140px">
+      <input type="password" name="password" placeholder="PPPoE {{T "密码"}}" style="width:140px">
+      <label><input type="checkbox" name="nat" value="1" checked> NAT</label>
+      <button type="submit">{{T "新建 WAN"}}</button>
+    </form>
+    <div class="hint" style="margin-top:6px">{{T "新建后设备会立刻开始拨号；VLAN / 服务类型 / 绑定会一次性配好。结果在「任务」列表里。"}}</div>
+  </details>
   {{end}}
 
   <h2>{{icon "info"}}{{T "基本信息"}}</h2>
@@ -162,6 +301,37 @@
     <div class="row"><div class="k">{{TS .K}}</div><div class="v mono">{{TS .V}}</div></div>
     {{end}}
   </div>
+
+  {{if .HasLanEth}}
+  <h2>{{icon "share"}}{{T "以太网口"}}</h2>
+  <div class="hint" style="margin-bottom:8px">
+    {{T "共 %d 个口，已连接 %d 个。" (len .LanEth) .LanEthUp}}
+  </div>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>{{T "端口"}}</th><th>{{T "状态"}}</th><th>{{T "速率"}}</th><th>{{T "双工"}}</th><th>MAC</th>
+          <th>{{T "收发流量"}}</th><th>{{T "采集"}}</th></tr>
+    </thead>
+    <tbody>
+      {{range .LanEth}}
+      <tr>
+        <td class="mono">{{if .Name}}{{.Name}}{{else}}#{{.Instance}}{{end}}</td>
+        <td>
+          {{if .Status}}<span class="badge {{if .Up}}on{{else}}off{{end}}">{{.Status}}</span>
+          {{else}}<span class="hint">-</span>{{end}}
+        </td>
+        <td class="mono" {{if .RateRaw}}title="{{.RateRaw}}"{{end}}>{{if .Rate}}{{TS .Rate}}{{else}}<span class="hint">-</span>{{end}}</td>
+        <td {{if .DuplexRaw}}title="{{.DuplexRaw}}"{{end}}>{{if .Duplex}}{{TS .Duplex}}{{else}}<span class="hint">-</span>{{end}}</td>
+        <td class="mono">{{if .MAC}}{{.MAC}}{{else}}<span class="hint">-</span>{{end}}</td>
+        <td class="mono">{{if .Tx}}↑ {{.Tx}}{{end}} {{if .Rx}}↓ {{.Rx}}{{end}}{{if not (or .Tx .Rx)}}<span class="hint">-</span>{{end}}</td>
+        <td class="mono hint">{{fmtTimeShort .Updated}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
 
   {{if or .ChartRX .ChartTX .ChartTemp}}
   <h2>{{icon "activity"}}{{T "光功率趋势"}}</h2>
@@ -481,6 +651,83 @@
     </div>
   </div>
   {{end}}
+  {{end}}
+
+  {{/* ---------- 编辑 WAN 弹窗（吸收自上游 go-acs） ---------- */}}
+  {{if .WanForms}}
+  <div class="modal-mask" id="wan-edit" hidden>
+    <div class="modal" style="max-width:880px">
+      <button class="modal-close" type="button" data-modal-close title='{{T "关闭"}}'>✕</button>
+      <h3>{{T "编辑 WAN"}}</h3>
+      <div class="hint" style="margin-bottom:12px">
+        {{T "只下发改过的字段。改 VLAN / 连接类型可能让该连接短暂断开，确认前请确保你知道这个连接是干什么的。"}}
+      </div>
+      <form method="post" action="/devices/{{.Device.ID}}/wan"
+            data-confirm='{{T "确定下发这些 WAN 修改吗？改 VLAN 或连接类型可能让设备断网或重新拨号。"}}'>
+        {{range $i, $w := .WanForms}}
+        <input type="hidden" name="conn_{{$i}}" value="1">
+        <div class="cli-group">
+          <div class="cli-group-head">
+            <span class="mono">{{if $w.Link.Name}}{{TS $w.Link.Name}}{{else}}{{$w.Link.Path}}{{end}}</span>
+            <span class="hint">{{$w.Link.Container}} · {{$w.Link.Path}}</span>
+          </div>
+          {{range $f := $w.Fields}}
+          <div class="wrow">
+            <div class="wlabel">{{TS $f.Label}}{{if $f.ReadOnly}} <span class="badge off">{{T "只读"}}</span>{{end}}</div>
+            <div class="winput">
+              {{if eq $f.Kind "bool"}}
+                <input type="hidden" name="h_c{{$i}}_{{$f.Key}}" value="1">
+                <label class="chk">
+                  <input type="checkbox" name="c{{$i}}_{{$f.Key}}" value="1"
+                         {{if eq $f.Value "1"}}checked{{end}} {{if $f.ReadOnly}}disabled{{end}}>
+                  <span>{{if eq $f.Value "1"}}{{T "已启用"}}{{else}}{{T "已关闭"}}{{end}}</span>
+                </label>
+              {{else if eq $f.Kind "bindgroup"}}
+                {{range $b := $f.Bindings}}
+                <input type="hidden" name="h_c{{$i}}_bind_{{$b.Key}}" value="1">
+                <label class="chk" style="margin-right:10px">
+                  <input type="checkbox" name="c{{$i}}_bind_{{$b.Key}}" value="1" {{if $b.On}}checked{{end}}>
+                  <span>{{$b.Label}}</span>
+                </label>
+                {{end}}
+              {{else if eq $f.Kind "select"}}
+                <select name="c{{$i}}_{{$f.Key}}" {{if $f.ReadOnly}}disabled{{end}}>
+                  {{range $o := $f.Options}}
+                  <option value="{{$o.Value}}" {{if eq $o.Value $f.Value}}selected{{end}}>{{TS $o.Label}}</option>
+                  {{end}}
+                </select>
+              {{else if eq $f.Kind "password"}}
+                <input type="password" name="c{{$i}}_{{$f.Key}}" value=""
+                       placeholder='{{T "为空表示不修改"}}' {{if $f.ReadOnly}}disabled{{end}}>
+              {{else if eq $f.Kind "number"}}
+                <input type="number" name="c{{$i}}_{{$f.Key}}" value="{{$f.Value}}" {{if $f.ReadOnly}}disabled{{end}}>
+              {{else}}
+                <input type="text" name="c{{$i}}_{{$f.Key}}" value="{{$f.Value}}" {{if $f.ReadOnly}}disabled{{end}}>
+              {{end}}
+              {{if $f.Hint}}<div class="hint">{{TS $f.Hint}}</div>{{end}}
+            </div>
+          </div>
+          {{end}}
+        </div>
+        {{end}}
+        <button type="submit">{{T "下发修改"}}</button>
+      </form>
+
+      <h4 style="margin-top:22px">{{T "删除 WAN"}}</h4>
+      <div class="hint" style="margin-bottom:8px">
+        {{T "删除会立即下发到设备（整条连接，含它的 VLAN / 绑定配置）；删错可能导致断网。"}}
+      </div>
+      <form method="post" action="/devices/{{.Device.ID}}/wan/delete"
+            data-confirm='{{T "确定要删除这条 WAN 连接吗？设备上会立刻删除它，正在用的上网/IPTV 业务会中断。"}}'
+            style="margin-bottom:18px">
+        {{range .WanForms}}
+        <button type="submit" name="path" value="{{.Link.Path}}." class="danger" style="margin:0 6px 6px 0">
+          {{T "删除"}} {{if .Link.Name}}{{TS .Link.Name}}{{else}}{{.Link.Path}}{{end}}
+        </button>
+        {{end}}
+      </form>
+    </div>
+  </div>
   {{end}}
 </main>
 

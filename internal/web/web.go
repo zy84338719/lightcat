@@ -21,6 +21,7 @@ import (
 
 	"github.com/oekit/pkg/errors"
 	"github.com/zy84338719/lightcat/internal/i18n"
+	"github.com/zy84338719/lightcat/internal/redial"
 	"github.com/zy84338719/lightcat/internal/store"
 )
 
@@ -49,6 +50,12 @@ type Controller interface {
 	// EnqueueDownload 下发一次固件/配置文件（FR-11）。urlBase 是设备可达的
 	// ACS 地址（文件 URL 用它拼）；delaySeconds 用于批量错峰。
 	EnqueueDownload(deviceID, fileID int64, delaySeconds int, urlBase string) (int64, error)
+	// CreateWAN 新建一条 WAN 连接（吸收自上游 go-acs）。
+	CreateWAN(deviceID int64, plan store.WANPlan) error
+	// DeleteWAN 删除一条 WAN 连接。
+	DeleteWAN(deviceID int64, objectName string) error
+	// SyncDeviceTime 按配置校准设备 NTP / 时区。
+	SyncDeviceTime(deviceID int64) error
 }
 
 // Server 是界面服务。
@@ -58,6 +65,8 @@ type Server struct {
 	tpls  map[string]*template.Template // 每种语言一套（`{{T "..."}}` 在解析期就绑好语言）
 	opt   Options
 	log   *slog.Logger
+	// redial 是重拨管家（可空 = 未配置光猫地址时功能隐藏）。
+	redial *redial.Manager
 }
 
 // kv 是详情页里的一行「字段 - 值」。
@@ -86,13 +95,15 @@ type Options struct {
 	// 「Authorization: Bearer <token>」访问，不需要面板登录态。空 = 关闭该通道，
 	// /api 仍可用面板会话 cookie 访问。token 来自启动配置（-api-token），改它要重启。
 	APIToken string
+	// Redial 是重拨管家（手动/定时/QoS + Ntfy）。nil = 该功能块不出现。
+	Redial *redial.Manager
 }
 
 // Version 是面板展示用的版本号。发版时改这一处。
 //
 // 为什么要它：出问题时用户截图里带着版本号，比口头描述「我用的是最新版」
 // 可核对得多；升级前后也能一眼看出有没有换过。
-const Version = "1.5.4"
+const Version = "1.7.0"
 
 // RestartMode 说明这次重启是用哪种方式完成的 —— 影响界面上怎么告诉用户
 // 「接下来会发生什么」（systemd 拉起要等它几秒，自己起的新进程则是已经就绪）。
@@ -138,7 +149,7 @@ func Register(mux *http.ServeMux, st *store.Store, ctrl Controller, opt Options)
 	if opt.Log == nil {
 		opt.Log = slog.Default()
 	}
-	s := &Server{store: st, ctrl: ctrl, tpls: tpls, opt: opt, log: opt.Log}
+	s := &Server{store: st, ctrl: ctrl, tpls: tpls, opt: opt, log: opt.Log, redial: opt.Redial}
 
 	// 面板这一套路由统一走鉴权（CWMP 那套在 main 里单独挂，不受影响）。
 	// Guard 每次请求都读一遍当前凭据，所以设置页改完密码后立刻按新的校验。
@@ -238,6 +249,22 @@ func Register(mux *http.ServeMux, st *store.Store, ctrl Controller, opt Options)
 	mux.HandleFunc("POST /devices/{id}/wifi", guard(s.handleWifi))
 	mux.HandleFunc("GET /devices/{id}/wifi/{inst}", guard(s.handleWifiEdit))
 	mux.HandleFunc("POST /devices/{id}/wifi/{inst}", guard(s.handleWifiSave))
+	// WAN 增删改（吸收自上游 go-acs）
+	mux.HandleFunc("POST /devices/{id}/wan", guard(s.handleWanSave))
+	mux.HandleFunc("POST /devices/{id}/wan/add", guard(s.handleWanAdd))
+	mux.HandleFunc("POST /devices/{id}/wan/delete", guard(s.handleWanDelete))
+	// 重拨管家（换公网 IP）
+	mux.HandleFunc("POST /devices/{id}/redial", guard(s.handleRedial))
+	mux.HandleFunc("GET /devices/{id}/redial/log", guard(s.handleRedialLog))
+	mux.HandleFunc("POST /devices/{id}/redial/log/clear", guard(s.handleRedialClear))
+	mux.HandleFunc("GET /devices/{id}/redial/status", guard(s.handleDeviceStatus))
+	mux.HandleFunc("POST /devices/{id}/redial/status", guard(s.handleRefreshStatus))
+	mux.HandleFunc("GET /api/qos", apiGuard(s.handleQoSBoard))
+	mux.HandleFunc("POST /api/qos/test", apiGuard(s.handleQoSTest))
+	mux.HandleFunc("GET /api/qos/log", apiGuard(s.handleQoSLog))
+	mux.HandleFunc("POST /api/qos/log/clear", apiGuard(s.handleQoSLogClear))
+	mux.HandleFunc("POST /settings/ntfy/test", guard(s.handleTestNtfy))
+	mux.HandleFunc("GET /api/update/check", apiGuard(s.handleCheckUpdate))
 	// /api 与 /metrics：面板登录态或 Bearer API token 二者其一（见 apiGuard）
 	mux.HandleFunc("GET /api/devices", apiGuard(s.apiDevices))
 	mux.HandleFunc("GET /api/devices/{id}", apiGuard(s.apiDevice))
@@ -593,14 +620,40 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	devices := make([]*store.Device, 0, len(all))
 	wifiByDevice := map[int64][]WifiBand{}
-	// 「无线终端」列跟详情页用同一套口径：主机 + 子光猫上的已连终端之和
+	// 「无线终端」列跟详情页用同一套口径：主机 + **归属本机**的子光猫上的已连终端之和
 	// （条目数之外残留的行不算，见 BuildClientTree）。
+	// 子机归属先算一次（同一台子机可能被多台主机上报，详见 FttrOwnership）。
 	clientCounts := map[int64]int{}
+	var apSerials []string
+	for _, ps := range wifiParams {
+		for _, p := range ps {
+			if isFttrSerialParam(p.Name) && strings.TrimSpace(p.Value) != "" {
+				apSerials = append(apSerials, strings.TrimSpace(p.Value))
+			}
+		}
+	}
+	fttrOwners, _ := s.store.FttrOwnership(apSerials)
+	fttrSerial := map[int64]map[int]string{}
+	for dev, ps := range wifiParams {
+		for _, p := range ps {
+			if !isFttrSerialParam(p.Name) {
+				continue
+			}
+			inst, ok := fttrParamInstance(p.Name)
+			if !ok {
+				continue
+			}
+			if fttrSerial[dev] == nil {
+				fttrSerial[dev] = map[int]string{}
+			}
+			fttrSerial[dev][inst] = strings.TrimSpace(p.Value)
+		}
+	}
 	for _, d := range all {
 		// 先算无线概况：按 SSID 搜索要用到它，表格里的「无线终端」也跟详情页同一口径
-		// （主机 + 子光猫上的已连终端之和，条目数之外残留的行不算，见 BuildClientTree）。
-		bands := WifiOverview(wifiParams[d.ID])
-		tree := BuildClientTree(wifiParams[d.ID], nil)
+		myParams := fttrOwnedParams(d.ID, wifiParams[d.ID], fttrOwners, fttrSerial[d.ID])
+		bands := WifiOverview(myParams)
+		tree := BuildClientTree(myParams, nil)
 		n := 0
 		for _, g := range tree.Groups() {
 			n += len(g.Clients)
@@ -638,6 +691,19 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// 首页行摘要（吸收自上游 go-acs）：WAN 业务/条数、LAN 口、MAC、运行时长、PON。
+	// 用 IndexExtras 轻量查询，不把每台设备几千个参数读出来。
+	ponType := map[int64]string{}
+	wanBrief := map[int64]WanBrief{}
+	if extras, err := s.store.IndexExtras(); err == nil {
+		for id, ps := range extras {
+			if t := PONTypeOf(ps); t != "" {
+				ponType[id] = t
+			}
+			wanBrief[id] = WanBriefOf(ps)
+		}
+	}
+
 	data := map[string]any{
 		"Devices":      devices,
 		"Stats":        stats,
@@ -646,6 +712,8 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		"Optical":      opticalByDevice,
 		"HasOptical":   hasOptical,
 		"FTTR":         fttrCounts,
+		"PONType":      ponType,
+		"WanBrief":     wanBrief,
 		"Query":        q,
 		"State":        state,
 		"AuthOn":       s.authEnabled(),
@@ -921,6 +989,15 @@ func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
 	fttr, hasFttr := FttrOverview(params)
 	// WAN 连接：同样，没这类参数就不渲染
 	wan, hasWan := WanOverview(params)
+	// 以太网口（TR-098 / TR-181）：没这类参数就不渲染
+	lanEth, hasLanEth := LanEthOverview(params)
+	// WAN 编辑表单：每条连接一块字段（设备没报的字段不出）
+	wanForms := make([]WanFormView, 0, len(wan))
+	for _, link := range wan {
+		if fs := WanForm(link, params); len(fs) > 0 {
+			wanForms = append(wanForms, WanFormView{Link: link, Fields: fs})
+		}
+	}
 
 	// 关联终端树：主机 + 各子设备。真机上主机自己一台终端都没有，终端全在子光猫上，
 	// 所以「终端数」必须把子设备算进来，而且要点得开、能看出是谁连的。
@@ -972,6 +1049,12 @@ func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
 		"Wan":                wan,
 		"HasWan":             hasWan,
 		"WanConnected":       wanConnCount(wan),
+		"WanForms":           wanForms,
+		"WanBindingKeys":     wanBindingKeys,
+		"LanEth":             lanEth,
+		"HasLanEth":          hasLanEth,
+		"LanEthUp":           lanEthUpCount(lanEth),
+		"Redial":             s.buildRedialView(strconv.FormatInt(id, 10)),
 		"Diag":               diag,
 		"DiagHost":           diagHost,
 		"DiagIface":          diagIface,

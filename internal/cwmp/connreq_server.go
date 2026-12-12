@@ -287,7 +287,10 @@ func (s *Server) connectionRequestCtx(ctx context.Context, d *store.Device) erro
 		// 没配置就试试设备上已有的（说不定是别的 ACS 配的）
 		user, pass = lookupMgmt(params, pConnReqUser), lookupMgmt(params, pConnReqPass)
 	}
-	return SendConnectionRequestCtx(ctx, target, user, pass, s.cfg.ConnReqTimeout)
+	err := SendConnectionRequestCtx(ctx, target, user, pass, s.cfg.ConnReqTimeout)
+	// 记一次唤醒（成功失败都记）—— 任务派发与离线探测共用冷却，别把设备叫得停不下来。
+	s.noteWake(d.ID, time.Now())
+	return err
 }
 
 // WakeDeviceQuiet 是给「顺手试一下唤醒」的场景用的：不关心结果，只记日志。

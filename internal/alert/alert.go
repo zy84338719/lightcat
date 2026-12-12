@@ -41,6 +41,8 @@ const (
 	KindTempHigh  = "temp_high"  // 光模块温度高于阈值
 	KindOpticDown = "optic_down" // 光口状态不是 Up（LOS 等，仅 Web 通道上报状态）
 	KindOffline   = "offline"    // 设备判定离线（探测多次无响应）
+	KindRedialOK  = "redial_ok"  // 重拨换 IP 成功
+	KindRedialFail = "redial_fail" // 重拨换 IP 失败
 )
 
 // Thresholds 是告警规则。数值阈值为 0 表示该条规则关闭
@@ -163,6 +165,24 @@ func (m *Manager) DeviceOffline(deviceID int64) {
 		return
 	}
 	m.raise(deviceID, KindOffline, "设备判定离线（多次探测无响应）", 0, 0)
+}
+
+// RaiseRedial 记一条重拨结果告警（redial 编排层收尾时调用）。
+// 重拨事件不走收光/温度那套阈值，也不吃 6 小时冷却 —— 每次重拨都要留痕
+// （面板「告警」页是操作审计的一部分）。推送仍走 webhook 旁路。
+func (m *Manager) RaiseRedial(deviceID int64, serial, model, kind, message string) error {
+	if kind != KindRedialOK && kind != KindRedialFail {
+		kind = KindRedialOK
+	}
+	a := &store.Alert{DeviceID: deviceID, Kind: kind, Message: message}
+	if err := m.st.InsertAlert(a); err != nil {
+		return err
+	}
+	m.log.Info("重拨告警", "device_id", deviceID, "kind", kind, "message", message)
+	if m.webhook != "" {
+		m.notify(context.Background(), *a)
+	}
+	return nil
 }
 
 // raise 是统一的落库 + 推送入口：冷却窗口内同类告警直接吞掉

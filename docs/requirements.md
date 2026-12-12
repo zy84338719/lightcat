@@ -5,6 +5,13 @@
 - 实现语言：Go
 - 状态：**需求梳理阶段**，未开始编码
 
+> **实现进度（2026-12-12 更新）**
+> **FR-17 重拨管家**（换公网 IP / 解 UDP QoS）落地：ontweb 写通道（WAN 列表、
+> Manual↔AlwaysOn、会话释放、紧急回滚）、手动/定时/UDP QoS 监测自动重拨、
+> Ntfy 四类事件推送、告警留痕（`redial_ok`/`redial_fail`）、设备页日志流、
+> 设置页配置块。行为对齐 luci-app-modem-redial。详见 `docs/releases/v1.6.0.md`。
+> 验收：`go test ./...` 全绿（含 `-race`）、`scripts/verify-s1.sh` **415 / 0** 无回归。
+>
 > **实现进度（2026-10-12 更新）**
 > P0/P1 全部落地：协议核心、任务队列、Connection Request、Web 面板、REST API（Bearer token 鉴权）。
 > 本轮新增：**FR-10 预设**（面板数据驱动，同会话下发）、**FR-11 固件 Download 闭环**

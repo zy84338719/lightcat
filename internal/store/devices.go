@@ -13,6 +13,8 @@ import (
 // Device 是纳管的一台 CPE。
 type Device struct {
 	ID               int64
+	// Seq 是纳管序号（谁先接入谁在前）。只用于列表排序，不在界面上显示。
+	Seq              int64
 	OUI              string
 	ProductClass     string
 	SerialNumber     string
@@ -63,7 +65,7 @@ func (d *Device) DisplayName() string {
 	}
 }
 
-const devCols = `id, oui, product_class, serial_number, manufacturer, model_name, data_model_root,
+const devCols = `id, seq, oui, product_class, serial_number, manufacturer, model_name, data_model_root,
 	software_version, hardware_version, spec_version, provisioning_code, external_ip,
 	conn_request_url, periodic_interval, user_agent, source_ip, last_events,
 	first_seen_at, last_inform_at, last_boot_at, online, note, probe_count, probe_at`
@@ -72,7 +74,7 @@ func scanDevice(sc interface{ Scan(...any) error }) (*Device, error) {
 	var d Device
 	var first, lastInform, lastBoot, probeAt string
 	var online int
-	err := sc.Scan(&d.ID, &d.OUI, &d.ProductClass, &d.SerialNumber, &d.Manufacturer, &d.ModelName,
+	err := sc.Scan(&d.ID, &d.Seq, &d.OUI, &d.ProductClass, &d.SerialNumber, &d.Manufacturer, &d.ModelName,
 		&d.DataModelRoot, &d.SoftwareVersion, &d.HardwareVersion, &d.SpecVersion, &d.ProvisioningCode,
 		&d.ExternalIP, &d.ConnRequestURL, &d.PeriodicInterval, &d.UserAgent, &d.SourceIP, &d.LastEvents,
 		&first, &lastInform, &lastBoot, &online, &d.Note, &d.ProbeCount, &probeAt)
@@ -104,9 +106,11 @@ func (s *Store) UpsertDevice(in *Device) (int64, bool, error) {
 
 	switch {
 	case stderrors.Is(err, sql.ErrNoRows):
+		// seq 取「当前最大值 + 1」：纳管序号只增不减，删掉的设备的号不再复用，
+		// 这样剩下设备的相对顺序永远不变（中间的空号不影响排序）。
 		res, ierr := s.db.Exec(`INSERT INTO devices
-			(oui, product_class, serial_number, first_seen_at, last_inform_at, online)
-			VALUES (?, ?, ?, ?, ?, 1)`,
+			(oui, product_class, serial_number, first_seen_at, last_inform_at, online, seq)
+			VALUES (?, ?, ?, ?, ?, 1, COALESCE((SELECT MAX(seq) FROM devices), 0) + 1)`,
 			in.OUI, in.ProductClass, in.SerialNumber, ts(now), ts(now))
 		if ierr != nil {
 			return 0, false, errors.Wrap(ierr, "新增设备失败")
@@ -209,10 +213,13 @@ func (s *Store) DeleteDevice(id int64) error {
 	return nil
 }
 
-// ListDevices 返回全部设备，最近上报的在前。
+// ListDevices 返回全部设备，**按纳管先后**（seq 升序）排。
+//
+// 为什么不用「最近上报」：在线状态一变整页就重排，肉眼找不到自己刚点过的那台。
+// 纳管序号只增不减，相对顺序永远稳定（吸收自上游 go-acs）。
 func (s *Store) ListDevices() ([]*Device, error) {
 	rows, err := s.db.Query(`SELECT ` + devCols + ` FROM devices
-		ORDER BY online DESC, last_inform_at DESC, id DESC`)
+		ORDER BY seq, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -310,4 +317,49 @@ func (s *Store) LastWifiSummaryAt(deviceID int64) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return t, true
+}
+
+// LastSubtreeAt 返回「prefixes 下任一参数」最近一次更新时间（吸收自上游 go-acs）。
+// 用于判断概览类数据（无线 / 以太网口 / FTTR）是不是该重采了。
+func (s *Store) LastSubtreeAt(deviceID int64, prefixes []string) (sample string, last time.Time, ok bool) {
+	patterns := make([]string, 0, len(prefixes))
+	for _, p := range prefixes {
+		p = strings.ToLower(strings.TrimSpace(p))
+		if p == "" {
+			continue
+		}
+		patterns = append(patterns, p+"%")
+	}
+	return s.LastParamLike(deviceID, patterns)
+}
+
+// LastParamLike 和 LastSubtreeAt 一样，只是匹配条件由调用方给 SQL LIKE 模式。
+// 以太网口等对象实例号不固定，用 `%lanethernetinterfaceconfig.%` 中间匹配更干净。
+func (s *Store) LastParamLike(deviceID int64, patterns []string) (sample string, last time.Time, ok bool) {
+	conds := make([]string, 0, len(patterns))
+	args := []any{deviceID}
+	for _, p := range patterns {
+		p = strings.ToLower(strings.TrimSpace(p))
+		if p == "" {
+			continue
+		}
+		conds = append(conds, "lower(name) LIKE ?")
+		args = append(args, p)
+	}
+	if len(conds) == 0 {
+		return "", time.Time{}, false
+	}
+	var raw string
+	err := s.db.QueryRow(
+		`SELECT name, COALESCE(updated_at, '') FROM device_params
+		 WHERE device_id = ? AND (`+strings.Join(conds, " OR ")+`)
+		 ORDER BY updated_at DESC LIMIT 1`, args...).Scan(&sample, &raw)
+	if err != nil || raw == "" {
+		return "", time.Time{}, false
+	}
+	t := parseTS(raw)
+	if t.IsZero() {
+		return "", time.Time{}, false
+	}
+	return sample, t, true
 }

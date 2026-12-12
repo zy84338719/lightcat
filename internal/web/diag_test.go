@@ -28,6 +28,9 @@ type stubCtrl struct {
 	dlDelay          int
 	dlBase           string
 	dlErr            error
+
+	// sets 是 SetParameters 收到的参数（WAN 编辑测试用）
+	sets []store.Param
 }
 
 func (c *stubCtrl) EnqueueDownload(deviceID, fileID int64, delaySeconds int, urlBase string) (int64, error) {
@@ -45,7 +48,10 @@ func (c *stubCtrl) FetchSubtree(int64, string, []string, int) error {
 func (c *stubCtrl) FetchWiFi(int64) error                    { return nil }
 func (c *stubCtrl) FetchNames(int64, string, bool) error     { return nil }
 func (c *stubCtrl) WakeDevice(int64) (string, error)         { return "已唤醒", nil }
-func (c *stubCtrl) SetParameters(int64, []store.Param) error { return nil }
+func (c *stubCtrl) SetParameters(_ int64, params []store.Param) error {
+	c.sets = append(c.sets, params...)
+	return nil
+}
 func (c *stubCtrl) Diagnose(_ int64, host string, count int, iface string) error {
 	c.diagHost, c.diagCount, c.diagIface = host, count, iface
 	return nil
@@ -57,6 +63,9 @@ func (c *stubCtrl) Reboot(id int64) error {
 	c.reboots = id
 	return nil
 }
+func (c *stubCtrl) CreateWAN(int64, store.WANPlan) error { return nil }
+func (c *stubCtrl) DeleteWAN(int64, string) error         { return nil }
+func (c *stubCtrl) SyncDeviceTime(int64) error            { return nil }
 
 // 表单里的「承载接口」要一路传到控制接口（留空则传空 = 设备自选）。
 func TestHandleDiagnosePassesInterface(t *testing.T) {

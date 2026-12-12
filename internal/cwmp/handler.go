@@ -46,6 +46,11 @@ const (
 	// 设备回 DownloadResponse 只代表**接受了指令**，真正的成败要等它拉完文件
 	// 发 TransferComplete(CommandKey) —— 所以下发后任务保持 running。
 	TaskDownload = "Download"
+
+	// TaskAddObject / TaskDeleteObject：增删对象实例（目前用于新增/删除 WAN 连接）。
+	// 吸收自上游 go-acs v1.3.0 的 WAN 增删能力。
+	TaskAddObject    = "AddObject"
+	TaskDeleteObject = "DeleteObject"
 )
 
 // 任务载荷（JSON）。
@@ -118,6 +123,26 @@ type rebootPayload struct {
 	CommandKey string `json:"command_key"`
 }
 
+// addObjectPayload 是 AddObject 任务的载荷。Wan 非空表示这是「新建 WAN」链路的一步，
+// 建完实例后要接着 continueWanAdd。
+type addObjectPayload struct {
+	ObjectName string       `json:"object_name"`
+	Wan        *wanAddPlan  `json:"wan,omitempty"`
+}
+
+// deleteObjectPayload 是 DeleteObject 任务的载荷。
+type deleteObjectPayload struct {
+	ObjectName string `json:"object_name"`
+}
+
+// wanAddPlan 描述「新建 WAN」链路的当前步骤（吸收自上游 go-acs）。
+type wanAddPlan struct {
+	Kind   string      `json:"kind"` // IP / PPP
+	Step   int         `json:"step"` // 1 = 建 WANConnectionDevice；2 = 建连接对象后下发参数
+	CD     int         `json:"cd"`   // WANConnectionDevice 实例号（step 2 时有效）
+	Values []ParamValue `json:"values"`
+}
+
 // downloadPayload 是一次固件/配置下发（FR-11）。
 // URL 是设备可达的绝对地址（内置文件服务 + ACS 对外地址拼出来的）。
 type downloadPayload struct {
@@ -138,6 +163,8 @@ var supportedRPCs = []string{
 	"GetParameterValues",
 	"GetParameterNames",
 	"SetParameterValues",
+	"AddObject",
+	"DeleteObject",
 	"Reboot",
 }
 
@@ -194,6 +221,21 @@ type Config struct {
 	// 请求 376 个也只回 256 个，**超出的部分静默丢弃、不报错**。
 	// 分批之后每条任务都会在**同一个会话**里依次下发，不会额外多等一次设备轮询。
 	MaxParamsPerRequest int
+
+	// TaskWakeInterval 是「有任务排队就主动唤醒设备」的检查间隔（0 = 用默认 30s；负数 = 关掉）。
+	// 吸收自上游 go-acs：我们发起的动作不该干等设备周期上报（真机周期可长达 30 分钟）。
+	TaskWakeInterval time.Duration
+
+	// OverviewRefreshFloor 是「设备周期上报时顺手刷新概览」的最短间隔下限
+	// （0 = 不设下限）。防止上报太密的设备每个会话都枚举一遍概览子树。
+	OverviewRefreshFloor time.Duration
+
+	// 时间校准（吸收自上游 go-acs）：TR-069 不能直接写「当前时间」，能下发的只有
+	// 启用开关 / NTP 服务器 / 时区。Interval <= 0 表示关掉。
+	TimeSyncInterval time.Duration
+	TimeSyncNTP      []string
+	TimeSyncZone     string
+	TimeSyncZoneName string
 }
 
 // defaultMaxParamsPerRequest 是本 ACS 单次 GPV 默认可带的参数名个数。
@@ -233,6 +275,12 @@ type Server struct {
 	// 探测被闸限流后一轮可能跑很久，不能让下一次 tick 叠上来。
 	sweepMu  sync.Mutex
 	sweeping bool
+
+	// wakeMu / wakeAt 是任务派发的唤醒冷却账本（见 dispatch.go）。
+	wakeMu      sync.Mutex
+	wakeAt      map[int64]time.Time
+	wakeCooldown time.Duration
+	wakeIdle     time.Duration
 }
 
 // NewServer 构造 CWMP 服务端。
@@ -267,12 +315,21 @@ func NewServer(st *store.Store, cfg Config, log *slog.Logger) *Server {
 	if cfg.ProbeConcurrency <= 0 {
 		cfg.ProbeConcurrency = 20
 	}
+	if cfg.TaskWakeInterval == 0 {
+		cfg.TaskWakeInterval = 30 * time.Second
+	}
+	if cfg.OverviewRefreshFloor == 0 {
+		cfg.OverviewRefreshFloor = 30 * time.Second
+	}
 	return &Server{
-		store:     st,
-		cfg:       cfg,
-		log:       log,
-		sess:      newSessionManager(cfg.SessionTimeout),
-		probeGate: make(chan struct{}, cfg.ProbeConcurrency),
+		store:        st,
+		cfg:          cfg,
+		log:          log,
+		sess:         newSessionManager(cfg.SessionTimeout),
+		probeGate:    make(chan struct{}, cfg.ProbeConcurrency),
+		wakeAt:       map[int64]time.Time{},
+		wakeCooldown: 30 * time.Second,
+		wakeIdle:     5 * time.Second,
 	}
 }
 
@@ -302,6 +359,20 @@ func (s *Server) goBg(f func()) {
 // 不会被判出来，还没有任何告警（TestJanitorSurvivesPanicInTick 钉的就是这个）。
 func (s *Server) StartJanitor(ctx context.Context) {
 	s.goBg(func() { s.sess.janitor(ctx, 30*time.Second) })
+	// 任务派发：有任务排队就主动 Connection Request 把设备叫起来
+	// （我们发起的动作不该干等设备周期上报，见 dispatch.go）。
+	if s.cfg.TaskWakeInterval > 0 {
+		s.goBg(func() {
+			loop.Run(ctx, loop.Config{
+				Interval: s.cfg.TaskWakeInterval,
+				Name:     "task-dispatch",
+			}, func(ctx context.Context) {
+				s.DispatchPendingTasks(ctx)
+			})
+		})
+	}
+	// 时间校准：定时确认 NTP / 时区配置在位（吸收自上游 go-acs）
+	s.StartTimeSync(ctx)
 	s.goBg(func() {
 		loop.Run(ctx, loop.Config{
 			Interval: s.cfg.OfflineCheckInterval,
@@ -1192,6 +1263,10 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, sess *Session,
 		s.onGetParameterNamesResponse(ctx, w, sess, env, m)
 	case "SetParameterValuesResponse":
 		s.onSimpleResponse(ctx, w, sess, m, "设置参数成功")
+	case "AddObjectResponse":
+		s.handleAddObjectResponse(w, sess, m)
+	case "DeleteObjectResponse":
+		s.handleDeleteObjectResponse(w, sess, m)
 	case "RebootResponse":
 		// 设备只是“接受”了重启；随后它会自己断线重启，重连时带 1 BOOT。
 		s.onSimpleResponse(ctx, w, sess, m, "设备已接受重启指令，正在重启…")
@@ -1337,14 +1412,21 @@ func (s *Server) onInform(w http.ResponseWriter, r *http.Request, sess *Session,
 	// 四百多个 WLAN 参数全拉回来，所以对设备负担很小。
 	// 另外按间隔自动刷新一次：面板上的「采集」时间只有真的读了参数才会动，
 	// 不刷新的话它会一直停在首次纳管那一刻（用户会以为「只有手动点才更新」）。
+	// 概览数据（无线 / 以太网口 / FTTR / WAN）的刷新时机：
+	//   - 设备**自己的周期上报**（2 PERIODIC）：随周期更新，但有过滤下限；
+	//   - 兜底：距上次采集超过 -auto-refresh-wifi。
 	if s.cfg.WiFiRefreshInterval > 0 && !created && !inf.HasEvent("0 BOOTSTRAP") {
-		if last, ok := s.store.LastWifiSummaryAt(deviceID); !ok || time.Since(last) >= s.cfg.WiFiRefreshInterval {
+		periodic := inf.HasEvent("2 PERIODIC")
+		if last, ok := s.store.LastWifiSummaryAt(deviceID); !ok || s.overviewDue(last, periodic) {
 			if _, err := s.EnqueueFetchWiFi(ctx, deviceID); err != nil {
 				s.log.WarnContext(ctx, "入队刷新无线概况失败", "device_id", deviceID, "err", err)
 			} else {
 				s.log.DebugContext(ctx, "无线概况到期，已安排刷新", "device_id", deviceID, "last", last)
 			}
 		}
+		s.refreshFttrIfDue(ctx, deviceID, periodic)
+		s.refreshLanEthIfDue(ctx, deviceID, periodic)
+		s.refreshWANIfDue(ctx, deviceID, periodic)
 	}
 
 	if s.cfg.AutoFetchWiFi && (created || inf.HasEvent("0 BOOTSTRAP")) {
@@ -1354,6 +1436,10 @@ func (s *Server) onInform(w http.ResponseWriter, r *http.Request, sess *Session,
 		// WAN 连接概况（详情页的「WAN 连接」区块），同样只取十几个摘要字段
 		if _, err := s.EnqueueFetchWAN(ctx, deviceID); err != nil {
 			s.log.WarnContext(ctx, "入队采集 WAN 概况失败", "device_id", deviceID, "err", err)
+		}
+		// 以太网口概况（详情页的「以太网口」区块）
+		if _, err := s.EnqueueFetchLanEth(ctx, deviceID); err != nil {
+			s.log.WarnContext(ctx, "入队采集以太网口失败", "device_id", deviceID, "err", err)
 		}
 	}
 
@@ -1581,6 +1667,10 @@ func (s *Server) onGetParameterNamesResponse(ctx context.Context, w http.Respons
 		"device_id", sess.DeviceID, "count", len(infos),
 		"path", p.Path, "stored", !p.SkipStore, "have_payload", havePayload)
 
+	// 设备删掉的实例（比如关掉 MLO 后消失的 SSID）——把本地残留参数清掉，
+	// 否则面板会一直显示它最后一次上报时的旧值（Enable=1、SSID 还在）。
+	s.pruneMissingInstances(sess.DeviceID, p.Path, infos)
+
 	if havePayload && p.ThenFetch {
 		s.chainFetchAfterNames(sess, p, infos)
 	}
@@ -1785,6 +1875,88 @@ func (s *Server) onSimpleResponse(ctx context.Context, w http.ResponseWriter, se
 		return
 	}
 	s.finishTask(sess, note)
+	s.dispatchNextTask(w, sess)
+}
+
+// handleAddObjectResponse 处理 AddObject 的回执。
+//
+// 设备会在 InstanceNumber 里告诉你新实例号（Status=0 时有效）。我们把实例号写进任务结果，
+// 界面上能看到；后续要改这个新实例的参数，得等下一次 GetParameterNames 把它枚举出来。
+func (s *Server) handleAddObjectResponse(w http.ResponseWriter, sess *Session, m *Node) {
+	status := strings.TrimSpace(m.ChildText("Status"))
+	inst := strings.TrimSpace(m.ChildText("InstanceNumber"))
+
+	var p addObjectPayload
+	if t, ok := s.pendingTask(sess); ok {
+		_ = json.Unmarshal([]byte(t.Payload), &p)
+	}
+
+	if status != "" && status != "0" {
+		s.log.Warn("创建对象失败", "device_id", sess.DeviceID, "status", status)
+		s.failTask(sess, "设备拒绝创建对象（错误码 "+status+"）")
+		s.dispatchNextTask(w, sess)
+		return
+	}
+	note := "已创建实例"
+	if inst != "" {
+		note += " " + inst
+	}
+	s.finishTask(sess, note)
+
+	// 「新建 WAN」：这一步只是建了 WANConnectionDevice / 连接对象，接着往下走
+	if p.Wan != nil && sess.DeviceID != 0 {
+		n, _ := strconv.Atoi(inst)
+		if n > 0 && s.continueWanAdd(sess, p.Wan, n) {
+			s.dispatchNextTask(w, sess)
+			return
+		}
+	}
+	s.dispatchNextTask(w, sess)
+}
+
+// handleDeleteObjectResponse 处理 DeleteObject 的回执。
+func (s *Server) handleDeleteObjectResponse(w http.ResponseWriter, sess *Session, m *Node) {
+	status := strings.TrimSpace(m.ChildText("Status"))
+	if status != "" && status != "0" {
+		// 华为实测：DeleteObject 只支持删 WANConnectionDevice 这一级，
+		// 删单条 WANIPConnection 会回 9005。这里自动回退成删父实例。
+		if t, ok := s.pendingTask(sess); ok {
+			var p deleteObjectPayload
+			if json.Unmarshal([]byte(t.Payload), &p) == nil {
+				if parent, ok := wanParentInstance(p.ObjectName); ok {
+					payload, _ := json.Marshal(deleteObjectPayload{ObjectName: parent})
+					if _, err := s.store.EnqueueTask(&store.Task{
+						DeviceID: sess.DeviceID, Kind: TaskDeleteObject, Payload: string(payload),
+					}); err == nil {
+						s.log.Info("设备不支持删单条连接，改为删除父实例",
+							"device_id", sess.DeviceID, "object", p.ObjectName, "parent", parent, "status", status)
+						s.finishTask(sess, "设备不支持删除单条连接（错误码 "+status+"），已改为删除整个 WANConnectionDevice 实例")
+						s.dispatchNextTask(w, sess)
+						return
+					}
+				}
+			}
+		}
+		s.log.Warn("删除对象失败", "device_id", sess.DeviceID, "status", status)
+		s.failTask(sess, "设备拒绝删除对象（错误码 "+status+"）")
+		s.dispatchNextTask(w, sess)
+		return
+	}
+
+	// 设备上已经没了，本地参数也要立刻清掉，否则界面会继续显示这条连接。
+	if t, ok := s.pendingTask(sess); ok {
+		var p deleteObjectPayload
+		if json.Unmarshal([]byte(t.Payload), &p) == nil && strings.TrimSpace(p.ObjectName) != "" {
+			if n, err := s.store.DeleteParamsPrefix(sess.DeviceID, p.ObjectName); err != nil {
+				s.log.Warn("删除对象后清理本地参数失败", "device_id", sess.DeviceID, "err", err)
+			} else if n > 0 {
+				s.log.Info("删除对象：清掉本地残留参数",
+					"device_id", sess.DeviceID, "object", p.ObjectName, "deleted", n)
+			}
+		}
+	}
+
+	s.finishTask(sess, "对象已删除")
 	s.dispatchNextTask(w, sess)
 }
 
@@ -2005,9 +2177,44 @@ func (s *Server) onFault(ctx context.Context, w http.ResponseWriter, sess *Sessi
 	s.log.WarnContext(ctx, "CPE 返回 Fault", "device_id", sess.DeviceID, "code", code, "msg", msg)
 
 	if sess.pendingTask != 0 {
+		// 华为对「删除单条 WAN 连接」会直接回 Fault 9005（而不是 Response Status），
+		// 这里和 handleDeleteObjectResponse 一样自动回退成删除父实例。
+		if t, err := s.store.GetTask(sess.pendingTask); err == nil && t != nil && t.Kind == TaskDeleteObject {
+			var p deleteObjectPayload
+			if json.Unmarshal([]byte(t.Payload), &p) == nil {
+				if parent, ok := wanParentInstance(p.ObjectName); ok {
+					payload, _ := json.Marshal(deleteObjectPayload{ObjectName: parent})
+					if _, err := s.store.EnqueueTask(&store.Task{
+						DeviceID: sess.DeviceID, Kind: TaskDeleteObject, Payload: string(payload),
+					}); err == nil {
+						s.log.InfoContext(ctx, "设备不支持删单条连接（Fault），改为删除父实例",
+							"device_id", sess.DeviceID, "object", p.ObjectName, "parent", parent, "code", code)
+						s.finishTask(sess, fmt.Sprintf("设备不支持删除单条连接（错误码 %d），已改为删除整个 WANConnectionDevice 实例", code))
+						s.dispatchNextTask(w, sess)
+						return
+					}
+				}
+			}
+		}
+		// 父实例也回 9005：说明设备上这条 WAN 已经不存在了。目标状态已达成，算成功。
+		if code == 9005 {
+			if t, err := s.store.GetTask(sess.pendingTask); err == nil && t != nil && t.Kind == TaskDeleteObject {
+				var p deleteObjectPayload
+				if json.Unmarshal([]byte(t.Payload), &p) == nil && isWANInstancePath(p.ObjectName) {
+					n, _ := s.store.DeleteParamsPrefix(sess.DeviceID, p.ObjectName)
+					s.log.InfoContext(ctx, "设备上已不存在这条 WAN，清理本地记录",
+						"device_id", sess.DeviceID, "object", p.ObjectName, "deleted", n)
+					s.finishTask(sess, "设备上已不存在该连接，已清理本地记录")
+					s.dispatchNextTask(w, sess)
+					return
+				}
+			}
+		}
 		detail := fmt.Sprintf("CPE 返回错误 %d: %s", code, msg)
-		for _, sf := range f.SetParamFaults {
-			detail += fmt.Sprintf(" | %s -> %d %s", sf.Name, sf.Code, sf.String)
+		if f != nil {
+			for _, sf := range f.SetParamFaults {
+				detail += fmt.Sprintf(" | %s -> %d %s", sf.Name, sf.Code, sf.String)
+			}
 		}
 		if err := s.store.FailTask(sess.pendingTask, detail); err != nil {
 			s.log.WarnContext(ctx, "标记任务失败出错", "task_id", sess.pendingTask, "err", err)
@@ -2196,6 +2403,28 @@ func buildTaskBody(t *store.Task) (string, error) {
 			key = newRPCID()
 		}
 		return SetParameterValuesBody(p.Values, key), nil
+
+	case TaskAddObject:
+		var p addObjectPayload
+		if err := json.Unmarshal([]byte(t.Payload), &p); err != nil {
+			return "", err
+		}
+		key := t.CommandKey
+		if key == "" {
+			key = newRPCID()
+		}
+		return AddObjectBody(p.ObjectName, key), nil
+
+	case TaskDeleteObject:
+		var p deleteObjectPayload
+		if err := json.Unmarshal([]byte(t.Payload), &p); err != nil {
+			return "", err
+		}
+		key := t.CommandKey
+		if key == "" {
+			key = newRPCID()
+		}
+		return DeleteObjectBody(p.ObjectName, key), nil
 
 	case TaskDiagnostics:
 		var p diagPayload

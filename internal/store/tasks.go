@@ -321,3 +321,42 @@ func (s *Store) PendingTaskCount(deviceID int64) (int, error) {
 		deviceID, TaskPending).Scan(&n)
 	return n, err
 }
+
+// DevicesWithPendingTasks 列出「还有任务排队」的设备 id。
+//
+// 给任务派发器用（见 cwmp.DispatchPendingTasks）：我们发起的动作不该干等设备周期上报，
+// 有任务排队就该主动把它叫起来。
+func (s *Store) DevicesWithPendingTasks() ([]int64, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT device_id FROM tasks WHERE status = 'pending' ORDER BY device_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// HasRunningTask 这台设备是否有任务正在执行（pending 或 running 中的 running）。
+func (s *Store) HasRunningTask(deviceID int64) bool {
+	var one int
+	err := s.db.QueryRow(
+		`SELECT 1 FROM tasks WHERE device_id = ? AND status = 'running' LIMIT 1`, deviceID).Scan(&one)
+	return err == nil && one == 1
+}
+
+// HasTaskPayload 判断这台设备历史上有没有入队过「负载里含某段文本」的任务。
+// 用于「这个子树是不是从来没人采过」的补采判断。
+func (s *Store) HasTaskPayload(deviceID int64, contains string) bool {
+	var one int
+	err := s.db.QueryRow(
+		`SELECT 1 FROM tasks WHERE device_id = ? AND payload LIKE ? LIMIT 1`,
+		deviceID, "%"+contains+"%").Scan(&one)
+	return err == nil && one == 1
+}

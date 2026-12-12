@@ -30,6 +30,7 @@ import (
 	"github.com/zy84338719/lightcat/internal/config"
 	"github.com/zy84338719/lightcat/internal/cwmp"
 	"github.com/zy84338719/lightcat/internal/ontweb"
+	"github.com/zy84338719/lightcat/internal/redial"
 	"github.com/zy84338719/lightcat/internal/restart"
 	"github.com/zy84338719/lightcat/internal/store"
 	"github.com/zy84338719/lightcat/internal/trace"
@@ -55,6 +56,14 @@ func main() {
 	// 子命令：`lightcat ontweb …` 华为光猫 Web 适配器 —— 普通账号也能把真机采进面板。
 	if len(os.Args) > 1 && os.Args[1] == "ontweb" {
 		if err := runOntWeb(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "失败:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// 子命令：`lightcat redial …` 重拨管家 CLI（换公网 IP / 解 UDP QoS）。
+	if len(os.Args) > 1 && os.Args[1] == "redial" {
+		if err := runRedial(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "失败:", err)
 			os.Exit(1)
 		}
@@ -145,6 +154,21 @@ func run(args []string) error {
 	// webhook 立刻收手，不会把关停窗口（5s）睡满。
 	alert.WithContext(alertMgr, ctx)
 
+	// 重拨管家（换公网 IP）：手动/定时/UDP QoS 监测 + Ntfy 通知。
+	// 光猫 Web 地址与普通账号复用 ontweb 的启动配置（-ontweb-url 等）；
+	// 没配的话 Manager 仍在（面板上可配 WAN/Ntfy），手动重拨时会提示缺地址。
+	redialMgr := redial.New(redial.Options{
+		Store: st,
+		Log:   log,
+		Creds: redial.DeviceCreds{
+			URL:  cfg.OntWebURL,
+			User: cfg.OntWebUser,
+			Pass: cfg.OntWebPassword,
+		},
+		Alerts: alertMgr,
+	})
+	redialMgr.Start(ctx)
+
 	// ontweb 内建轮询（可选）：没有运营商超管时，服务端自己用光猫普通账号的
 	// Web 接口定时采集（internal/ontweb）。进程退出即停，无需单独的调度器。
 	// 注意：macOS 的 launchd 环境按二进制做本地网络授权，自编译二进制可能被
@@ -222,6 +246,12 @@ func run(args []string) error {
 		OfflineCheckInterval: cfg.OfflineCheckInterval,
 		ProbeConcurrency:     cfg.ProbeConcurrency,
 		MaxParamsPerRequest:  cfg.MaxParamsPerRequest,
+		TaskWakeInterval:     cfg.TaskWakeInterval,
+		OverviewRefreshFloor: cfg.OverviewRefreshFloor,
+		TimeSyncInterval:     cfg.TimeSyncInterval,
+		TimeSyncNTP:          cfg.TimeSyncNTP,
+		TimeSyncZone:         cfg.TimeSyncZone,
+		TimeSyncZoneName:     cfg.TimeSyncZoneName,
 	}, log)
 	cwmp.WithBackground(srv, bg)
 
@@ -328,6 +358,8 @@ func run(args []string) error {
 		},
 		// /api 与 /metrics 的 Bearer token（脚本 / Prometheus 用）
 		APIToken: cfg.APIToken,
+		// 重拨管家（换公网 IP）
+		Redial: redialMgr,
 		// 面板上改完监听地址可以「立即重启服务」，不用再去命令行
 		Restart: restartService(st, log, acsAddr, webAddr, liveListeners, stop),
 	}

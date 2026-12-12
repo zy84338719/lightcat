@@ -93,6 +93,20 @@ type Config struct {
 	OntWebPassword string
 	OntWebInterval time.Duration
 
+	// TaskWakeInterval 是「有任务排队就主动唤醒设备」的检查间隔（0 = 用默认 10s；负数 = 关掉）。
+	// 吸收自上游 go-acs：我们发起的动作不该干等设备周期上报。
+	TaskWakeInterval time.Duration
+
+	// OverviewRefreshFloor 是「设备周期上报时顺手刷新概览」的最短间隔下限（默认 30s）。
+	OverviewRefreshFloor time.Duration
+
+	// 时间校准（吸收自上游 go-acs）：Interval <= 0 表示关掉；NTP / 时区留空表示只确保 Enable=1。
+	TimeSyncInterval time.Duration
+	TimeSyncNTPCSV   string
+	TimeSyncNTP      []string
+	TimeSyncZone     string
+	TimeSyncZoneName string
+
 	LogLevel string
 	LogJSON  bool
 
@@ -160,6 +174,8 @@ func Load(args []string) (*Config, error) {
 		AlertTempHigh:        70,
 		AlertOffline:         true,
 		AlertCooldown:        6 * time.Hour,
+		TaskWakeInterval:     10 * time.Second,
+		OverviewRefreshFloor: 30 * time.Second,
 	}
 
 	// 环境变量
@@ -237,10 +253,35 @@ func Load(args []string) (*Config, error) {
 		"ontweb 轮询：光猫密码（建议用 ACS_ONTWEB_PASSWORD 环境变量）")
 	fs.DurationVar(&c.OntWebInterval, "ontweb-interval", c.OntWebInterval,
 		"ontweb 轮询间隔（如 10m；0 = 关闭内建轮询）")
+	fs.DurationVar(&c.TaskWakeInterval, "task-wake-interval", c.TaskWakeInterval,
+		"有任务排队时主动唤醒设备的检查间隔（0 = 用默认 10s；负数 = 关掉）")
+	fs.DurationVar(&c.OverviewRefreshFloor, "overview-refresh-min", c.OverviewRefreshFloor,
+		"设备周期上报时顺手刷新概览的最短间隔下限（默认 30s）")
+	fs.DurationVar(&c.TimeSyncInterval, "time-sync-interval", c.TimeSyncInterval,
+		"时间校准间隔（NTP/时区确认；0 = 关掉）")
+	fs.StringVar(&c.TimeSyncNTPCSV, "time-sync-ntp", c.TimeSyncNTPCSV,
+		"NTP 服务器列表（逗号分隔，最多 5 个）")
+	fs.StringVar(&c.TimeSyncZone, "time-sync-zone", c.TimeSyncZone,
+		"时区（如 +08:00；留空不改）")
+	fs.StringVar(&c.TimeSyncZoneName, "time-sync-zone-name", c.TimeSyncZoneName,
+		"时区名（如 CST-8；留空不改）")
 	fs.StringVar(&c.LogLevel, "log-level", c.LogLevel, "日志级别 debug/info/warn/error")
 	fs.BoolVar(&c.LogJSON, "log-json", c.LogJSON, "日志用 JSON 格式")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
+	}
+
+	// NTP 服务器列表：逗号分隔 → 切片（最多 5 个，与 TR-069 NTPServer1..5 对齐）
+	if s := strings.TrimSpace(c.TimeSyncNTPCSV); s != "" {
+		c.TimeSyncNTP = c.TimeSyncNTP[:0]
+		for _, part := range strings.Split(s, ",") {
+			if v := strings.TrimSpace(part); v != "" {
+				c.TimeSyncNTP = append(c.TimeSyncNTP, v)
+				if len(c.TimeSyncNTP) >= 5 {
+					break
+				}
+			}
+		}
 	}
 
 	if c.OfflineProbeFactor < 1 {
@@ -455,6 +496,30 @@ func fromEnv(c *Config) {
 		if d, err := time.ParseDuration(v); err == nil {
 			c.OntWebInterval = d
 		}
+	}
+	if v := os.Getenv("ACS_TASK_WAKE_INTERVAL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			c.TaskWakeInterval = d
+		}
+	}
+	if v := os.Getenv("ACS_OVERVIEW_REFRESH_MIN"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			c.OverviewRefreshFloor = d
+		}
+	}
+	if v := os.Getenv("ACS_TIME_SYNC_INTERVAL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			c.TimeSyncInterval = d
+		}
+	}
+	if v := os.Getenv("ACS_TIME_SYNC_NTP"); v != "" {
+		c.TimeSyncNTPCSV = v
+	}
+	if v := os.Getenv("ACS_TIME_SYNC_ZONE"); v != "" {
+		c.TimeSyncZone = v
+	}
+	if v := os.Getenv("ACS_TIME_SYNC_ZONE_NAME"); v != "" {
+		c.TimeSyncZoneName = v
 	}
 	if v := os.Getenv("ACS_MAX_BODY"); v != "" {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil {

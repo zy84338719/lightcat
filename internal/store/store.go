@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	stderrors "errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -312,6 +313,15 @@ var migrations = []string{
 	`DELETE FROM param_aliases
 	   WHERE lower(match_contains) LIKE '%lanopticinterface%'
 	     AND match_contains <> 'X_HW_LANOpticInterfaceConfig'`,
+	// 21：纳管序号 seq —— 首页按「纳管先后」排序，不再随在线状态/上报时间跳动。
+	// 只用于列表排序，界面上不显示（Device.Seq 不进 JSON）。
+	`ALTER TABLE devices ADD COLUMN seq INTEGER NOT NULL DEFAULT 0`,
+	// 22：给老库回填序号：按首次纳管时间排，同一秒的用 id 兜底。
+	`UPDATE devices SET seq = (
+  SELECT COUNT(*) FROM devices d2
+  WHERE d2.first_seen_at < devices.first_seen_at
+     OR (d2.first_seen_at = devices.first_seen_at AND d2.id <= devices.id)
+)`,
 }
 
 // migrate 把库升到当前版本。幂等：已升过的直接跳过。
@@ -325,7 +335,11 @@ func (s *Store) migrate() error {
 	}
 	for i := v; i < len(migrations); i++ {
 		if _, err := s.db.Exec(migrations[i]); err != nil {
-			return errors.Wrap(err, fmt.Sprintf("数据库迁移 #%d 失败", i+1))
+			// ALTER TABLE ADD COLUMN 不支持 IF NOT EXISTS；测试或半升级库
+			// 可能已经有过这一列。重复加列按幂等成功处理（只吞这一种错误）。
+			if !strings.Contains(err.Error(), "duplicate column name") {
+				return errors.Wrap(err, fmt.Sprintf("数据库迁移 #%d 失败", i+1))
+			}
 		}
 		if _, err := s.db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, i+1)); err != nil {
 			return err

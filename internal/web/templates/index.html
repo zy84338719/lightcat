@@ -108,7 +108,11 @@
         <td><a href="/devices/{{$d.ID}}">{{$d.DisplayName}}</a>{{range $t := $d.Tags}} <a class="badge tag" href="/?tag={{urlquery $t}}" title='{{T "按标签筛选"}}'>{{$t}}</a>{{end}}{{if $fttr}} <span class="badge fttr" title='{{T "%d 台 FTTR 子设备" $fttr}}'>FTTR ×{{$fttr}}</span>{{end}}</td>
         <td class="note" title="{{$d.Note}}">{{if $d.Note}}{{$d.Note}}{{else}}<span class="hint">-</span>{{end}}</td>
         <td class="mono nowrap">{{$d.SerialNumber}} <button type="button" class="copybtn" data-copy="{{$d.SerialNumber}}" title='{{T "复制"}}' aria-label='{{T "复制序列号"}}'>⧉</button></td>
-        <td class="mono nowrap">{{if $d.SoftwareVersion}}{{$d.SoftwareVersion}}{{else}}-{{end}}</td>
+        <td class="mono nowrap">
+          {{if $d.SoftwareVersion}}{{$d.SoftwareVersion}}{{else}}-{{end}}
+          {{$pon := index $.PONType $d.ID}}{{if $pon}} <span class="badge fttr" title='{{T "PON 类型"}}'>{{$pon}}</span>{{end}}
+          {{$wb := index $.WanBrief $d.ID}}{{if $wb.Count}}<div class="hint">WAN {{$wb.Connected}}/{{$wb.Count}}{{if $wb.Services}} · {{range $i, $s := $wb.Services}}{{if $i}}/{{end}}{{$s}}{{end}}{{end}}</div>{{end}}
+        </td>
         <td class="mono nowrap">{{if $d.DataModelRoot}}{{dataModelLabel $d.DataModelRoot}}{{else}}<span class="hint">{{T "未知"}}</span>{{end}}</td>
         <td class="mono nowrap">{{$d.SourceIP}}{{if and $d.ExternalIP (ne $d.ExternalIP $d.SourceIP)}}<div class="hint">{{T "外网 IP"}} {{$d.ExternalIP}}</div>{{end}}</td>
         <td class="mono nowrap">{{fmtTime $d.LastInformAt}}{{if $d.LastEvents}}<div class="hint" title='{{T "最近一次上报的事件码"}}'>{{$d.LastEvents}}</div>{{end}}</td>

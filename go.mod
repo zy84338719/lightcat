@@ -2,6 +2,8 @@ module github.com/zy84338719/lightcat
 
 go 1.27
 
+toolchain go1.27.4
+
 require (
 	github.com/cloudwego/hertz v0.10.6
 	github.com/google/uuid v1.6.0

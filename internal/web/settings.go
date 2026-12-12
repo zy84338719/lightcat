@@ -102,6 +102,9 @@ type settingsView struct {
 	OtherLangName string
 	I18NJSON      template.JS
 
+	// 重拨管家配置块
+	Redial redialView
+
 	// 共享顶栏（layout.html 的 topnav）要的三样：settingsView 是 struct，
 	// mergeCommon 不注入，得显式带上。
 	Section    string
@@ -139,6 +142,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	v.AuthOn = s.authEnabled()
 	v.Section = "settings"
 	v.Version = Version
+	v.Redial = s.buildRedialView("")
 
 	// /metrics 抓取目标：/metrics 挂在面板监听上（单端口时与 ACS 同端口）。
 	// 监听形如 ":17550" 时补上本机地址；已经带了主机就原样展示。
@@ -170,10 +174,20 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleSettingsSave 保存设置（校验完再写库）。
+// 同一路径接两块表单：主设置（监听/账号/Token）与重拨管家。主设置要求
+// acs_listen 必填；只提交重拨表单时（带 redial_* 字段且没有 acs_listen）
+// 只写重拨配置，不碰监听地址。
 func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	back := "/settings"
 	fail := func(msg string) {
 		http.Redirect(w, r, back+"?msg="+url.QueryEscape(msg)+"&err=1", http.StatusSeeOther)
+	}
+
+	// 只存重拨配置的轻量提交
+	if strings.TrimSpace(r.FormValue("acs_listen")) == "" && r.FormValue("redial_only") == "1" {
+		s.saveRedialSettings(r)
+		http.Redirect(w, r, back+"?msg="+url.QueryEscape("重拨配置已保存，立即生效"), http.StatusSeeOther)
+		return
 	}
 
 	listen, err := normalizeListen(strings.TrimSpace(r.FormValue("acs_listen")))
@@ -315,6 +329,11 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		tokenChanged = true
+	}
+
+	// 重拨管家配置（独立表单 redial_only=1 提交；主表单不带 redial_*，不能误清）
+	if r.FormValue("redial_only") == "1" {
+		s.saveRedialSettings(r)
 	}
 
 	// 提示只说「改了哪一类、什么时候生效」——新地址就在上面输入框里，不重复念一遍

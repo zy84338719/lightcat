@@ -43,6 +43,13 @@
 - **阈值告警**：收光过低 / 光模块过温 / 光口异常 / 设备离线自动记录，面板「告警」页可查；
   配一个 webhook 地址就推 JSON（接 Telegram / 企业微信 / Home Assistant 由你中转，不内置 SDK）；
   同设备同类告警有冷却窗口，持续越限不轰炸
+- **WAN 增删改**：面板上新建 / 删除 WAN 连接（AddObject 两步 + 一次性下发 VLAN/服务/绑定）；
+  华为不支持删单条时自动回退删父实例（吸收自上游 go-acs）
+- **任务派发**：有任务排队就主动 Connection Request 唤醒设备，不干等周期上报
+- **时间校准**：定时确认设备 NTP / 时区配置在位（`-time-sync-*`）
+- **重拨管家（换公网 IP）**：一键重拨换掉被运营商 UDP QoS 绑定的公网 IP（设备页按钮）；
+  支持定时重拨、UDP 连通性监测自动重拨（DNS/STUN/NTP）、Ntfy 推送、紧急回滚
+  绝不卡在断网态；与 ontweb 采集共用登录握手（详见「重拨管家」一节）
 - **预设（Preset）**：「什么事件 / 什么条件下，自动对设备做哪串操作」全是数据 —— 面板上建，
   设备上报命中时动作在**同一次会话**里按序下发（纳管即配好，不用等下一轮周期）
 - **固件远程升级**：面板上传固件 → 给设备下发 Download → 设备自己来拉（内置文件服务）→
@@ -256,6 +263,43 @@ CLI 一次性采集与服务端内建轮询（`-ontweb-url` 等配置）两条�
   设备序列号 / 时间），10 秒超时、失败只记日志不重试 —— 告警主体永远在库里，推送是尽力而为的旁路。
   接 Telegram / 企业微信 / Home Assistant / n8n 由你的中转服务完成，本项目不内置第三方 SDK。
 - 读数缺失（NULL）的项不评估：没读到不告警，与面板「宁缺毋编」同一口径。
+
+### 重拨管家（换公网 IP）
+
+运营商的 UDP QoS 惩罚绑定在**当前公网 IP** 上；光猫重新拨号拿到新 IP 就解除。
+华为/联通定制光猫（V271-20 等）Web 后台没有「断开/重拨」按钮，本功能自动完成
+`Manual` → 等待 → `AlwaysOn` 三步切换，并在失败时强制回滚 —— **绝不把光猫卡在断网态**。
+
+能力与行为口径对齐 [luci-app-modem-redial](https://github.com/aishlai/luci-app-modem-redial)：
+
+- **一键重拨**：设备详情页「立即重拨换 IP」，约 20 秒完成，日志实时流式回显；
+  结束自动 `logout.cgi` 释放光猫**单用户会话锁**。
+- **定时重拨**：设置页配 5 段 cron（默认 `0 4 * * *`），绑定「主重拨设备」静默换 IP。
+- **UDP QoS 监测**：周期性并发探测高敏 UDP 目标（DNS 53 / STUN 3478 / NTP 123，
+  默认阿里/腾讯/114 DNS + miwifi STUN + 阿里 NTP）；**任一目标通即视为网络正常**，
+  连续 N 次（默认 2）全不通才判定阻断并自动重拨；重拨期间与结束后有冷却（默认 180s）
+  让监测避让，不误伤新 IP。
+- **Ntfy 推送**：手动 / 定时 / QoS 解限 / 失败 四类事件可分别开关；失败用最高优先级。
+  支持 `ntfy.sh` 与自建实例（可带 Bearer Token）。
+- **告警留痕**：`redial_ok` / `redial_fail` 进告警页，webhook 照推。
+
+配置在面板「设置 → 重拨管家」（四块：光猫配置 / 定时重拨 / 监测重拨 / 消息推送）；
+光猫地址与普通账号复用 `-ontweb-url` / `-ontweb-user` / `-ontweb-password`（与 ontweb 采集同一套）。
+重拨是 ontweb 通道**唯一的写操作**（只切拨号模式，不做任意参数写入）。
+
+无界面环境用 CLI（与面板同一套配置 / 同一个库）：
+
+```bash
+lightcat redial --status                 # 状态卡片四格（IP/连接/拨号模式/WAN）
+lightcat redial --start                  # 立即重拨换 IP
+lightcat redial --cron                   # 定时任务入口（严格按 enabled/cron_enabled）
+lightcat redial --test-udp               # 测 UDP 连通性
+lightcat redial --test-ntfy              # 发测试通知
+lightcat redial --show-qos-log           # QoS 触发历史
+lightcat redial --clear-qos-log
+lightcat redial --show-live-qos-log      # 最近一轮实时看板
+lightcat redial --watchdog               # 前台跑 UDP 监测守护
+```
 
 ### 预设（Preset）
 

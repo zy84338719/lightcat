@@ -30,6 +30,14 @@ type profile struct {
 	HostsLanPage  string // 有线 / ONU 口终端页
 	HostsWifiPage string // WiFi 终端页
 
+	// ---- WAN / 重拨（换公网 IP）----
+	WanPage       string // WAN 配置页（抠 onttoken 用）
+	WanListPage   string // getwanlist.asp —— new WanPPP(…) 列表
+	SetTriggerPath string // POST 切拨号模式（complex.cgi）
+	ConfirmWanPage string // SetTriggerPath 的 RequestFile 参数
+	RandTokenPath string // GetRandToken.asp —— logout 用会话 token
+	LogoutPath    string // logout.cgi，释放单用户会话锁
+
 	// ---- 终端 AJAX ----
 	HostsParamDomain string // getajax.cgi 的 x= 参数域（{i} 保持字面量，固件不解码转义）
 	HostsFields      string // POST body 里要的字段列表（& 分隔，尾部接 token）
@@ -63,6 +71,13 @@ func huaweiV271Profile() *profile {
 		WlanPage:      "/html/amp/wlanbasic/wlan.asp?basic?2G",
 		HostsLanPage:  "/html/bbsp/userdevinfo/userdevinfolan.asp",
 		HostsWifiPage: "/html/bbsp/userdevinfo/userdevinfowifi.asp",
+
+		WanPage:        "/html/bbsp/wan/wan.asp",
+		WanListPage:    "/html/bbsp/common/getwanlist.asp",
+		SetTriggerPath: "/complex.cgi",
+		ConfirmWanPage: "/html/bbsp/wan/confirmwancfginfo.html",
+		RandTokenPath:  "/html/ssmp/common/GetRandToken.asp",
+		LogoutPath:     "/logout.cgi?RequestFile=html/logout.html",
 
 		HostsParamDomain: "InternetGatewayDevice.LANDevice.1.X_HW_UserDev.{i}",
 		HostsFields:      "HostName&IpAddr&MacAddr&PortType&PortID&TrafficSend&TrafficRecv&DevStatus&time&IpType",
