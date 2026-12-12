@@ -119,15 +119,24 @@ func runRedial(args []string) error {
 			fmt.Printf("守护已在运行（pid %d）\n", pid)
 			return nil
 		}
-		// 子进程参数：--watchdog --fg
-		childArgs := []string{"redial", "--watchdog", "--fg", "--db", *dbPath,
-			"--url", *base, "--user", *user, "--pass", *pass}
+		// 子进程参数：必须带上 --pid-dir / --log，否则 PID 会落到默认目录
+		childArgs := []string{"redial", "--watchdog", "--fg",
+			"--db", *dbPath, "--pid-dir", pidRoot}
+		if *base != "" {
+			childArgs = append(childArgs, "--url", *base, "--user", *user, "--pass", *pass)
+		}
 		if err := redial.Daemonize("LIGHTCAT_WATCHDOG_DAEMON", childArgs, *logFile); err != nil {
 			return err
 		}
-		// 父进程：等一小会儿写 PID（子进程会自己写；这里兜底用 cmd.Process）
-		// Daemonize 已 spawn；子进程在 --watchdog 分支写 PID
-		return nil
+		// 给子进程一点时间写 PID
+		for i := 0; i < 20; i++ {
+			if pid, ok := redial.IsDaemonRunning(watchPID); ok {
+				fmt.Printf("守护已启动（pid %d）\n", pid)
+				return nil
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		return fmt.Errorf("守护已拉起但未在 %s 写下 PID（可看日志 %s）", watchPID, *logFile)
 	}
 
 	var st *store.Store
@@ -244,8 +253,11 @@ func runRedial(args []string) error {
 				fmt.Printf("重拨任务已在运行（pid %d）\n", pid)
 				return nil
 			}
-			childArgs := []string{"redial", "--start", "--fg", "--db", *dbPath,
-				"--url", *base, "--user", *user, "--pass", *pass}
+			childArgs := []string{"redial", "--start", "--fg",
+				"--db", *dbPath, "--pid-dir", pidRoot}
+			if *base != "" {
+				childArgs = append(childArgs, "--url", *base, "--user", *user, "--pass", *pass)
+			}
 			if *wan != "" {
 				childArgs = append(childArgs, "--wan", *wan)
 			}
@@ -276,7 +288,7 @@ func runRedial(args []string) error {
 		}
 		// 默认后台化
 		return redial.Daemonize("LIGHTCAT_WATCHDOG_DAEMON",
-			[]string{"redial", "--watchdog", "--fg", "--db", *dbPath}, *logFile)
+			[]string{"redial", "--watchdog", "--fg", "--db", *dbPath, "--pid-dir", pidRoot}, *logFile)
 	}
 	return nil
 }
