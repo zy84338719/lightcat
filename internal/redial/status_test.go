@@ -124,3 +124,35 @@ func TestFormatQoSLogEmpty(t *testing.T) {
 		t.Errorf("empty = %q", s)
 	}
 }
+
+func TestLoadConfigCached(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer st.Close()
+	_ = st.SetSetting(KeyWANName, "A")
+	m := New(Options{Store: st, Dial: func(base, user, pass string) (RedialClient, error) {
+		return &fakeClient{}, nil
+	}})
+	m.cfgTTL = 50 * time.Millisecond
+	c1 := m.LoadConfigCached()
+	if c1.WANName != "A" {
+		t.Fatalf("c1 = %+v", c1)
+	}
+	// 改库后缓存未失效，仍读旧值
+	_ = st.SetSetting(KeyWANName, "B")
+	if m.LoadConfigCached().WANName != "A" {
+		t.Error("cache should hold")
+	}
+	m.InvalidateConfig()
+	if m.LoadConfigCached().WANName != "B" {
+		t.Error("invalidate should reload")
+	}
+	// TTL 过期后自动重读
+	_ = st.SetSetting(KeyWANName, "C")
+	time.Sleep(60 * time.Millisecond)
+	if m.LoadConfigCached().WANName != "C" {
+		t.Error("ttl expiry should reload")
+	}
+}

@@ -191,6 +191,37 @@ func LoadConfig(st *store.Store) Config {
 	return cfg
 }
 
+// LoadConfigCached 带短 TTL 的配置读取（后台循环用）。
+// 面板保存后最多 5 秒生效；一次查询足够覆盖多个 tick。
+func (m *Manager) LoadConfigCached() Config {
+	if m.st == nil {
+		return LoadConfig(nil)
+	}
+	m.cfgMu.Lock()
+	if m.cfgTTL <= 0 {
+		m.cfgTTL = 5 * time.Second
+	}
+	if !m.cfgAt.IsZero() && time.Since(m.cfgAt) < m.cfgTTL {
+		c := m.cfgCache
+		m.cfgMu.Unlock()
+		return c
+	}
+	m.cfgMu.Unlock()
+	cfg := LoadConfig(m.st)
+	m.cfgMu.Lock()
+	m.cfgCache = cfg
+	m.cfgAt = time.Now()
+	m.cfgMu.Unlock()
+	return cfg
+}
+
+// InvalidateConfig 让下一次 LoadConfigCached 立刻重读（面板保存设置后调用）。
+func (m *Manager) InvalidateConfig() {
+	m.cfgMu.Lock()
+	m.cfgAt = time.Time{}
+	m.cfgMu.Unlock()
+}
+
 // Dialer 抽象 ontweb 客户端构造，便于测试注入假光猫。
 type Dialer func(base, user, pass string) (RedialClient, error)
 
@@ -236,6 +267,13 @@ type Manager struct {
 	// qosMu / qosLog 是 QoS 触发历史（持久化）。
 	qosMu  sync.Mutex
 	qosLog []QoSEvent
+
+	// cfgMu / cfgCache：LoadConfig 每轮 tick 都打库太浪费（QoS 每 60s、cron 每 30s），
+	// 缓存 5 秒即可；写设置后 5 秒内生效，对这类低频配置完全够用。
+	cfgMu    sync.Mutex
+	cfgCache Config
+	cfgAt    time.Time
+	cfgTTL   time.Duration
 }
 
 // AlertSink 是告警落库接口（避免与 internal/alert 循环依赖，由 main 注入）。
@@ -275,6 +313,7 @@ func New(opt Options) *Manager {
 		logs:          NewLogBuffer(opt.LogSize),
 		lastCronFire:  map[string]string{},
 	}
+	m.cfgTTL = 5 * time.Second
 	m.loadQoSLog()
 	return m
 }
@@ -618,7 +657,7 @@ func (m *Manager) loopCron(ctx context.Context) {
 }
 
 func (m *Manager) tickCron(ctx context.Context, now time.Time) {
-	cfg := LoadConfig(m.st)
+	cfg := m.LoadConfigCached()
 	if !cfg.Enabled || !cfg.CronEnabled || cfg.PrimaryDevice == "" {
 		return
 	}
@@ -654,7 +693,7 @@ func (m *Manager) loopQoS(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			cfg := LoadConfig(m.st)
+			cfg := m.LoadConfigCached()
 			// 配置改了就重设 ticker 间隔
 			if cfg.QoSInterval >= 5 {
 				want := time.Duration(cfg.QoSInterval) * time.Second

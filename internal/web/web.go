@@ -962,7 +962,7 @@ func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	pending, _ := s.store.PendingTaskCount(id)
 
-	wifiParams, err := s.store.WifiParams()
+	wifiParams, err := s.store.WifiParamsFor(id)
 	if err != nil {
 		wifiParams = map[int64][]store.Param{}
 	}
@@ -1117,7 +1117,7 @@ func (s *Server) handleWifiEdit(w http.ResponseWriter, r *http.Request) {
 		s.handleNotFound(w, r)
 		return
 	}
-	wifiParams, _ := s.store.WifiParams()
+	wifiParams, _ := s.store.WifiParamsFor(id)
 	all := wifiParams[id]
 
 	bands := WifiOverview(all)
@@ -1162,7 +1162,7 @@ func (s *Server) handleWifiSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	wifiParams, _ := s.store.WifiParams()
+	wifiParams, _ := s.store.WifiParamsFor(id)
 	fields := WifiForm(inst, wifiParams[id])
 
 	var sets []store.Param

@@ -207,14 +207,19 @@ func Upgrade(current string, opt UpgradeOptions) error {
 		}
 	}
 
-	// 4. SHA256（拿得到就校验）
+	// 4. SHA256（拿得到就**必须**校验通过；SUMS 拿不到才跳过并留痕）
 	if sums, err := downloadString([]string{checksumURL, "https://ghfast.top/" + checksumURL}); err == nil {
-		if err := verifySHA256(tarPath, sums, filepath.Base(tarPath)); err != nil {
-			// 也可能是旧包名
-			_ = verifySHA256(tarPath, sums, assetAlt)
-		} else {
-			report(UpgradeStatus{Stage: "download", Message: "SHA256 校验通过"})
+		vErr := verifySHA256(tarPath, sums, filepath.Base(tarPath))
+		if vErr != nil {
+			// 资产可能是旧包名
+			vErr = verifySHA256(tarPath, sums, assetAlt)
 		}
+		if vErr != nil {
+			return fail("SHA256 校验失败（下载内容可能被篡改）：" + vErr.Error())
+		}
+		report(UpgradeStatus{Stage: "download", Message: "SHA256 校验通过"})
+	} else {
+		report(UpgradeStatus{Stage: "download", Message: "SHA256SUMS 不可得，跳过校验（建议手动核对）"})
 	}
 
 	// 5. 解出二进制

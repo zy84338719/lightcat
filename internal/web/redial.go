@@ -361,6 +361,10 @@ func (s *Server) saveRedialSettings(r *http.Request) {
 		}
 		_ = s.store.SetSetting(k, v)
 	}
+	// 让后台循环的配置缓存立刻失效，下个 tick 就按新值跑
+	if s.redial != nil {
+		s.redial.InvalidateConfig()
+	}
 }
 
 // redialView 是设置页/设备页要用的重拨状态。

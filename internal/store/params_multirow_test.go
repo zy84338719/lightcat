@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -323,5 +324,60 @@ func BenchmarkUpsertParamsChunkSizes(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// TestWifiParamsDeviceScoped 钉住「单设备摘要不扫全库」的口径：
+// WifiParamsFor 只返回该设备的行，别的设备的 WLAN 不会混进来。
+func TestWifiParamsDeviceScoped(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "scope.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	a, _, err := st.UpsertDevice(&Device{OUI: "AAA", ProductClass: "P", SerialNumber: "S1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _, err := st.UpsertDevice(&Device{OUI: "BBB", ProductClass: "P", SerialNumber: "S2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(id int64, name string) Param {
+		return Param{Name: name, Value: "v", ValueType: "string", Writable: true}
+	}
+	if err := st.UpsertParams(a, []Param{
+		mk(a, "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID"),
+	}, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertParams(b, []Param{
+		mk(b, "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID"),
+		mk(b, "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower"),
+	}, "t"); err != nil {
+		t.Fatal(err)
+	}
+	wa, err := st.WifiParamsFor(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wa[a]) != 1 {
+		t.Fatalf("device A wifi rows = %d, want 1", len(wa[a]))
+	}
+	if _, ok := wa[b]; ok {
+		t.Error("device B rows leaked into A scope")
+	}
+	wb, ob, err := st.SummaryParamsDevice(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wb[b]) != 1 {
+		t.Errorf("B wifi = %d", len(wb[b]))
+	}
+	if len(ob[b]) != 1 {
+		t.Errorf("B optical = %d", len(ob[b]))
+	}
+	if len(wb) != 1 || len(ob) > 1 {
+		t.Errorf("scope leak: wifi=%d optical=%d", len(wb), len(ob))
 	}
 }

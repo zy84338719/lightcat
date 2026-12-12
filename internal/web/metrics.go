@@ -33,6 +33,22 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	gauge(&b, "lightcat_alert_records_stored", "Alert records stored (threshold/offline alerts).", st.AlertRecords)
 	gauge(&b, "lightcat_optical_history_rows", "Optical power history rows stored (trend charts).", st.OpticalRows)
 
+	// 重拨管家（换公网 IP）：QoS 与冷却是运维最关心的两个数
+	if s.redial != nil {
+		gauge(&b, "lightcat_redial_cooldown_seconds", "Redial / QoS probe cooldown remaining seconds.", s.redial.CooldownRemaining())
+		if round, _ := s.redial.Logs().QoS(); len(round.Results) > 0 {
+			anyOK := 0
+			if round.AnyOK {
+				anyOK = 1
+			}
+			gauge(&b, "lightcat_udp_probe_ok", "1 if last UDP QoS probe round had any reachable target.", anyOK)
+			gauge(&b, "lightcat_udp_probe_targets", "UDP QoS probe targets in the last round.", len(round.Results))
+		}
+		if ev := s.redial.QoSLog(); len(ev) > 0 {
+			gauge(&b, "lightcat_redial_qos_events", "Persistent QoS-trigger redial events stored.", len(ev))
+		}
+	}
+
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(b.String()))
 }

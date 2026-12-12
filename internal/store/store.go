@@ -322,6 +322,11 @@ var migrations = []string{
   WHERE d2.first_seen_at < devices.first_seen_at
      OR (d2.first_seen_at = devices.first_seen_at AND d2.id <= devices.id)
 )`,
+	// 23：按设备查参数时带名字前缀/后缀的场景（SummaryParamsDevice、IndexExtras），
+	// (device_id, name) 覆盖索引让单设备摘要不再扫全表。
+	`CREATE INDEX IF NOT EXISTS idx_params_device_name ON device_params(device_id, name)`,
+	// 24：任务查「该设备有没有跑过某类任务」（HasTaskPayload / FindOpenTask）。
+	`CREATE INDEX IF NOT EXISTS idx_tasks_device_kind ON tasks(device_id, kind, status)`,
 }
 
 // migrate 把库升到当前版本。幂等：已升过的直接跳过。

@@ -172,15 +172,10 @@ func (s *Store) WifiParams() (map[int64][]Param, error) {
 	return wifi, err
 }
 
-// SummaryParams 一次取出「列表页要用的两类参数」：无线概况 + 主机光功率。
-//
-// 为什么合并在一条查询里：两者都只能靠**名字子串**筛（参数名各家不一样，
-// 没法用索引），而设备列表页 5 秒就会自己刷一次 —— 分成两条查询等于把这个
-// 开销翻倍。分类交给调用方（wifi 走 WifiOverview，光功率走 hostOpticalFrom）。
-func (s *Store) SummaryParams() (wifi, optical map[int64][]Param, err error) {
-	rows, err := s.db.Query(`SELECT device_id, name, value, value_type, writable, source, updated_at
-		FROM device_params
-		WHERE name LIKE '%WLANConfiguration.%'
+// summaryParamsWhere 是列表/详情页摘要参数的筛选条件（无线概况 + 主机光功率叶子名）。
+// 只能靠**名字子串**筛（参数名各家不一样，没法用索引），所以调用方要尽量
+// 叠上 device_id 条件，让 idx_params_device 先收窄。
+const summaryParamsWhere = `name LIKE '%WLANConfiguration.%'
 		   OR name LIKE '%WiFi.Radio.%'
 		   OR name LIKE '%WiFi.SSID.%'
 		   OR name LIKE '%WiFi.AccessPoint.%'
@@ -200,8 +195,42 @@ func (s *Store) SummaryParams() (wifi, optical map[int64][]Param, err error) {
 		   OR lower(name) LIKE '%.x_hw_txpower'
 		   OR lower(name) LIKE '%.x_hw_rxpowerdbm'
 		   OR lower(name) LIKE '%.x_hw_txpowerdbm'
-		   OR lower(name) LIKE '%.receivepower'
-		ORDER BY device_id, name`)
+		   OR lower(name) LIKE '%.receivepower'`
+
+// SummaryParams 一次取出「列表页要用的两类参数」：无线概况 + 主机光功率。
+//
+// 为什么合并在一条查询里：两者都只能靠**名字子串**筛（参数名各家不一样，
+// 没法用索引），而设备列表页 5 秒就会自己刷一次 —— 分成两条查询等于把这个
+// 开销翻倍。分类交给调用方（wifi 走 WifiOverview，光功率走 hostOpticalFrom）。
+func (s *Store) SummaryParams() (wifi, optical map[int64][]Param, err error) {
+	return s.summaryParams(0)
+}
+
+// SummaryParamsDevice 和 SummaryParams 同口径，但只扫一台设备（详情页用）。
+func (s *Store) SummaryParamsDevice(deviceID int64) (wifi, optical map[int64][]Param, err error) {
+	if deviceID <= 0 {
+		return s.SummaryParams()
+	}
+	return s.summaryParams(deviceID)
+}
+
+// WifiParamsFor 只取**一台**设备的无线参数（详情页用，避免全库扫描）。
+func (s *Store) WifiParamsFor(deviceID int64) (map[int64][]Param, error) {
+	wifi, _, err := s.SummaryParamsDevice(deviceID)
+	return wifi, err
+}
+
+func (s *Store) summaryParams(deviceID int64) (wifi, optical map[int64][]Param, err error) {
+	q := `SELECT device_id, name, value, value_type, writable, source, updated_at
+		FROM device_params
+		WHERE (` + summaryParamsWhere + `)`
+	args := []any{}
+	if deviceID > 0 {
+		q += ` AND device_id = ?`
+		args = append(args, deviceID)
+	}
+	q += ` ORDER BY device_id, name`
+	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -359,3 +388,4 @@ func (s *Store) DeleteParamsPrefix(deviceID int64, prefix string) (int, error) {
 	n, _ := res.RowsAffected()
 	return int(n), nil
 }
+
