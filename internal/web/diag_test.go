@@ -66,6 +66,7 @@ func (c *stubCtrl) Reboot(id int64) error {
 func (c *stubCtrl) CreateWAN(int64, store.WANPlan) error { return nil }
 func (c *stubCtrl) DeleteWAN(int64, string) error         { return nil }
 func (c *stubCtrl) SyncDeviceTime(int64) error            { return nil }
+func (c *stubCtrl) EnqueueConfigBackup(int64, string, string) (int64, error) { return 9, nil }
 
 // 表单里的「承载接口」要一路传到控制接口（留空则传空 = 设备自选）。
 func TestHandleDiagnosePassesInterface(t *testing.T) {

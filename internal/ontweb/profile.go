@@ -22,6 +22,9 @@ type profile struct {
 	TokenPath string   // POST 拿一次性 token 的路径（"" = 该固件不需要 token）
 	LoginPath string   // POST 登录的路径
 	LoginOK   []string // 登录成功响应里出现的标记（任一命中即成功）
+	// LoginAltPaths 是备选登录入口（联通定制常见 /cu.html 管理员入口）。
+	// 主入口返回「当前用户不允许登录」时依次尝试。
+	LoginAltPaths []string
 
 	// ---- 页面路径 ----
 	DevicePage    string // 设备信息页
@@ -65,6 +68,9 @@ func huaweiV271Profile() *profile {
 		TokenPath: "/asp/GetRandCount.asp",
 		LoginPath: "/login.cgi",
 		LoginOK:   []string{"top.location.replace", "index.asp"},
+		// 联通定制（ung220z-tool 对 WO-27s 实测）：`/` 用户入口、`/cu.html` 管理员入口，
+		// 同一套 GetRandCount + login.cgi 握手。
+		LoginAltPaths: []string{"/cu.html"},
 
 		DevicePage:    "/html/ssmp/deviceinfo/deviceinfo.asp",
 		OpticPage:     "/html/amp/opticinfo/useropticinfo.asp",

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/zy84338719/lightcat/internal/store"
 )
@@ -180,12 +182,69 @@ func (s *Server) handleFirmwareUpload(w http.ResponseWriter, r *http.Request) {
 		Version:  strings.TrimSpace(r.FormValue("version")),
 		Model:    strings.TrimSpace(r.FormValue("model")),
 	}
+	// 型号/版本留空时从升级包里猜（借鉴 HWFW：只读头 4KB 找版本串，猜不出就留空）
+	if f.Version == "" || f.Model == "" {
+		if head, err := readHead(dstPath, 4096); err == nil {
+			info := sniffFirmwareMeta(head, f.Name)
+			if f.Version == "" {
+				f.Version = info.Version
+			}
+			if f.Model == "" {
+				f.Model = info.Model
+			}
+		}
+	}
 	if _, err := s.store.CreateFile(f); err != nil {
 		_ = os.Remove(dstPath) // 元数据都登不上，磁盘上也别留孤儿
 		s.firmwareBack(w, r, "登记文件失败: "+err.Error(), true)
 		return
 	}
 	s.firmwareBack(w, r, fmt.Sprintf("已上传 %s（%s，SHA256 %s）", f.Name, humanSize(f.Size), shortSHA(f.SHA256)), false)
+}
+
+// readHead 读文件头 n 字节。
+func readHead(path string, n int) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	buf := make([]byte, n)
+	m, err := io.ReadFull(f, buf)
+	if err != nil && m == 0 {
+		return nil, err
+	}
+	return buf[:m], nil
+}
+
+// sniffFirmwareMeta 从升级包头/文件名猜型号与版本（宁缺毋编）。
+func sniffFirmwareMeta(head []byte, filename string) struct{ Version, Model string } {
+	var out struct{ Version, Model string }
+	verRe := regexp.MustCompile(`V\dR\d{3}[A-Z]?\d*[A-Z]?\d*`)
+	modRe := regexp.MustCompile(`(?i)(^|[^A-Za-z0-9])(V\d{3}-\d{2}|HN\d{4}[A-Z0-9-]*|EG\d{4}[A-Z0-9-]*|HS\d{4}[A-Z0-9-]*)`)
+	if v := verRe.FindString(filename); v != "" {
+		out.Version = v
+	}
+	if ms := modRe.FindStringSubmatch(filename); len(ms) > 2 {
+		out.Model = strings.ToUpper(strings.TrimSpace(ms[2]))
+	}
+	text := make([]byte, 0, len(head))
+	for _, c := range head {
+		if c >= 0x20 && c < 0x7f {
+			text = append(text, c)
+		} else {
+			text = append(text, '\n')
+		}
+	}
+	if out.Version == "" {
+		out.Version = verRe.FindString(string(text))
+	}
+	if out.Model == "" {
+		if ms := modRe.FindStringSubmatch(string(text)); len(ms) > 2 {
+			out.Model = strings.ToUpper(strings.TrimSpace(ms[2]))
+		}
+	}
+	return out
 }
 
 // handleFirmwareDelete 删除一份文件（记录 + 磁盘）。
@@ -304,4 +363,91 @@ func FirmwareFileHandler(st *store.Store, dir string) http.HandlerFunc {
 		}
 		_, _ = io.Copy(w, f)
 	}
+}
+
+// ConfigUploadHandler 接收设备 TR-069 Upload 推上来的配置备份。
+//
+// 借鉴 GenieACS「配置拉回」能力：设备把 Vendor Configuration File POST 到
+// `/files/upload/<CommandKey>`，我们落盘到 files-dir/backups/ 并结案任务。
+// 只存不执行；文件权限 0600。
+func ConfigUploadHandler(st *store.Store, filesDir string, log *slog.Logger) http.HandlerFunc {
+	if log == nil {
+		log = slog.Default()
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "405: only POST", http.StatusMethodNotAllowed)
+			return
+		}
+		key := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/files/upload/"))
+		if key == "" {
+			http.Error(w, "missing key", http.StatusBadRequest)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
+		if err != nil || len(body) == 0 {
+			http.Error(w, "empty body", http.StatusBadRequest)
+			return
+		}
+		backupDir := filepath.Join(filesDir, "backups")
+		if err := os.MkdirAll(backupDir, 0o755); err != nil {
+			http.Error(w, "mkdir failed", http.StatusInternalServerError)
+			return
+		}
+		name := "config-" + time.Now().Format("20060102-150405") + "-" + key
+		if len(name) > 80 {
+			name = name[:80]
+		}
+		head := string(body)
+		if len(head) > 200 {
+			head = head[:200]
+		}
+		head = strings.TrimSpace(head)
+		switch {
+		case len(body) >= 2 && body[0] == 'P' && body[1] == 'K':
+			name += ".zip"
+		case strings.HasPrefix(head, "<?xml"), strings.HasPrefix(head, "<DB"), strings.HasPrefix(head, "<Object"):
+			name += ".xml"
+		default:
+			name += ".bin"
+		}
+		dest := filepath.Join(backupDir, filepath.Base(name))
+		if err := os.WriteFile(dest, body, 0o600); err != nil {
+			http.Error(w, "write failed", http.StatusInternalServerError)
+			return
+		}
+		if st != nil {
+			if t, err := st.FindTaskByCommandKey(key); err == nil && t != nil {
+				_ = st.SetTaskResult(t.ID, fmt.Sprintf("设备已推送配置 %s（%d bytes）", filepath.Base(dest), len(body)))
+			}
+		}
+		log.Info("收到设备配置备份", "key", key, "bytes", len(body), "file", dest)
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// handleConfigBackup 入队一次「备份设备配置」（TR-069 Upload）。
+func (s *Server) handleConfigBackup(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		s.handleNotFound(w, r)
+		return
+	}
+	back := "/devices/" + strconv.FormatInt(id, 10)
+	if _, err := s.store.GetDevice(id); err != nil {
+		s.handleNotFound(w, r)
+		return
+	}
+	if s.ctrl == nil {
+		http.Redirect(w, r, back+"?msg="+url.QueryEscape("未接入控制接口")+"&err=1", http.StatusSeeOther)
+		return
+	}
+	taskID, err := s.ctrl.EnqueueConfigBackup(id, s.opt.Runtime.ACSURL, s.opt.Runtime.FilesDir)
+	if err != nil {
+		http.Redirect(w, r, back+"?msg="+url.QueryEscape("备份入队失败："+err.Error())+"&err=1", http.StatusSeeOther)
+		return
+	}
+	msg := fmt.Sprintf("已入队配置备份（task %d）：设备会把配置 POST 到 %s，文件落在 files/backups/，结果在任务列表里。",
+		taskID, s.opt.Runtime.ACSURL)
+	http.Redirect(w, r, back+"?msg="+url.QueryEscape(msg), http.StatusSeeOther)
 }

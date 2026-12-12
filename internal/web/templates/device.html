@@ -117,6 +117,10 @@
     <form method="post" action="/devices/{{.Device.ID}}/redial/log/clear">
       <button type="submit" class="ghost">{{T "清空日志"}}</button>
     </form>
+    <form method="post" action="/devices/{{.Device.ID}}/config/backup"
+          data-confirm='{{T "确定让设备备份配置到 ACS 吗？设备会把配置文件推送过来（可能包含敏感信息，落在服务器 files/backups/）。"}}'>
+      <button type="submit" class="ghost">{{T "备份配置"}}</button>
+    </form>
     {{if .Redial.Cooldown}}
     <span class="hint">{{T "冷却中，剩余 %d 秒（QoS 监测避让）" .Redial.Cooldown}}</span>
     {{end}}

@@ -56,6 +56,8 @@ type Controller interface {
 	DeleteWAN(deviceID int64, objectName string) error
 	// SyncDeviceTime 按配置校准设备 NTP / 时区。
 	SyncDeviceTime(deviceID int64) error
+	// EnqueueConfigBackup 让设备把配置 Upload 到 ACS（备份/迁移）。
+	EnqueueConfigBackup(deviceID int64, urlBase, filesDir string) (int64, error)
 }
 
 // Server 是界面服务。
@@ -228,6 +230,8 @@ func Register(mux *http.ServeMux, st *store.Store, ctrl Controller, opt Options)
 	mux.HandleFunc("POST /firmware/{id}/delete", guard(s.handleFirmwareDelete))
 	// 取件端点**不鉴权**：设备没有面板登录态，靠随机名 + 库内登记放行（见 firmware.go）
 	mux.HandleFunc("GET /files/{name}", FirmwareFileHandler(st, opt.Runtime.FilesDir))
+	// 设备 Upload（配置备份）：CPE 把配置 POST 到这里
+	mux.HandleFunc("POST /files/upload/{key}", ConfigUploadHandler(st, opt.Runtime.FilesDir, opt.Log))
 	mux.HandleFunc("GET /settings", guard(s.handleSettings))
 	mux.HandleFunc("GET /help", guard(s.handleHelp))
 	mux.HandleFunc("POST /settings", guard(s.handleSettingsSave))
@@ -253,6 +257,8 @@ func Register(mux *http.ServeMux, st *store.Store, ctrl Controller, opt Options)
 	mux.HandleFunc("POST /devices/{id}/wan", guard(s.handleWanSave))
 	mux.HandleFunc("POST /devices/{id}/wan/add", guard(s.handleWanAdd))
 	mux.HandleFunc("POST /devices/{id}/wan/delete", guard(s.handleWanDelete))
+	// 配置备份（TR-069 Upload，设备把配置推到 ACS）
+	mux.HandleFunc("POST /devices/{id}/config/backup", guard(s.handleConfigBackup))
 	// 重拨管家（换公网 IP）
 	mux.HandleFunc("POST /devices/{id}/redial", guard(s.handleRedial))
 	mux.HandleFunc("GET /devices/{id}/redial/log", guard(s.handleRedialLog))

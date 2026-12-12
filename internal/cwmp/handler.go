@@ -51,6 +51,9 @@ const (
 	// 吸收自上游 go-acs v1.3.0 的 WAN 增删能力。
 	TaskAddObject    = "AddObject"
 	TaskDeleteObject = "DeleteObject"
+
+	// TaskUpload 是「让设备把文件推给 ACS」（配置备份，TR-069 Upload）。
+	TaskUpload = "Upload"
 )
 
 // 任务载荷（JSON）。
@@ -166,6 +169,8 @@ var supportedRPCs = []string{
 	"AddObject",
 	"DeleteObject",
 	"Reboot",
+	"Download",
+	"Upload",
 }
 
 // Config 是 CWMP 服务端的运行参数。
@@ -1272,6 +1277,8 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, sess *Session,
 		s.onSimpleResponse(ctx, w, sess, m, "设备已接受重启指令，正在重启…")
 	case "DownloadResponse":
 		s.onDownloadResponse(ctx, w, sess, m)
+	case "UploadResponse":
+		s.onUploadResponse(ctx, w, sess, m)
 	case "GetRPCMethods":
 		s.writeEnvelope(w, sess, env.ID, GetRPCMethodsResponseBody(supportedRPCs))
 	case "TransferComplete", "AutonomousTransferComplete", "RequestDownload", "Kicked":
@@ -2243,6 +2250,27 @@ func (s *Server) onDownloadResponse(ctx context.Context, w http.ResponseWriter, 
 	s.dispatchNextTask(w, sess)
 }
 
+// onUploadResponse 处理设备对 Upload 指令的应答（配置备份）。
+// 与 Download 同语义：接受 ≠ 完成，等 TransferComplete。
+func (s *Server) onUploadResponse(ctx context.Context, w http.ResponseWriter, sess *Session, m *Node) {
+	status := strings.TrimSpace(m.ChildText("Status"))
+	if t, ok := s.pendingTask(sess); ok && t.Kind == TaskUpload {
+		if status != "" && status != "0" {
+			s.log.WarnContext(ctx, "设备拒绝上传（配置备份）", "device_id", sess.DeviceID, "status", status)
+			s.failTask(sess, "设备拒绝上传（错误码 "+status+"）")
+			s.dispatchNextTask(w, sess)
+			return
+		}
+		if err := s.store.SetTaskResult(t.ID, "设备已接受上传指令；等它推完文件回报 TransferComplete 才算完结"); err != nil {
+			s.log.WarnContext(ctx, "记录 Upload 受理失败", "task_id", t.ID, "err", err)
+		}
+		s.log.InfoContext(ctx, "设备已接受 Upload（等 TransferComplete 收尾）",
+			"device_id", sess.DeviceID, "task_id", t.ID)
+	}
+	sess.pendingTask = 0
+	s.dispatchNextTask(w, sess)
+}
+
 // onMiscCPERequest 处理 TransferComplete 等 CPE 主动发来的杂项请求。
 func (s *Server) onMiscCPERequest(ctx context.Context, w http.ResponseWriter, sess *Session, env *Envelope, m *Node) {
 	switch m.Local {
@@ -2287,15 +2315,22 @@ func (s *Server) settleDownloadTask(commandKey, faultCode, faultString string) {
 			"command_key", commandKey)
 		return
 	}
-	if t.Kind != TaskDownload || (t.Status != store.TaskRunning && t.Status != store.TaskPending) {
+	if t.Kind != TaskDownload && t.Kind != TaskUpload {
 		return // 旧回执 / 重复回执：任务已结案就不再改它
 	}
+	if t.Status != store.TaskRunning && t.Status != store.TaskPending {
+		return
+	}
 	if faultCode == "" || faultCode == "0" {
-		if err := s.store.CompleteTask(t.ID, "设备回报传输完成（TransferComplete，无错误）"); err != nil {
-			s.log.Warn("标记下载任务成功出错", "task_id", t.ID, "err", err)
+		note := "设备回报传输完成（TransferComplete，无错误）"
+		if t.Kind == TaskUpload {
+			note = "设备回报上传完成（配置备份成功）"
+		}
+		if err := s.store.CompleteTask(t.ID, note); err != nil {
+			s.log.Warn("标记传输任务成功出错", "task_id", t.ID, "err", err)
 			return
 		}
-		s.log.Info("固件/配置传输完成", "device_id", t.DeviceID, "task_id", t.ID)
+		s.log.Info("传输完成", "device_id", t.DeviceID, "task_id", t.ID, "kind", t.Kind)
 		return
 	}
 	msg := fmt.Sprintf("设备回报传输失败（FaultCode %s）%s", faultCode, faultString)
@@ -2425,6 +2460,23 @@ func buildTaskBody(t *store.Task) (string, error) {
 			key = newRPCID()
 		}
 		return DeleteObjectBody(p.ObjectName, key), nil
+
+	case TaskUpload:
+		var p uploadPayload
+		if err := json.Unmarshal([]byte(t.Payload), &p); err != nil {
+			return "", err
+		}
+		if p.URL == "" {
+			return "", fmt.Errorf("Upload 任务缺少文件 URL")
+		}
+		key := t.CommandKey
+		if key == "" {
+			key = p.CommandKey
+		}
+		if key == "" {
+			key = newRPCID()
+		}
+		return UploadBody(key, p.FileType, p.URL, p.Username, p.Password, p.FileSize), nil
 
 	case TaskDiagnostics:
 		var p diagPayload

@@ -978,3 +978,12 @@ func init() {
 		"升级完成，请刷新页面确认版本": "Upgrade done; refresh the page to confirm the version",
 	})
 }
+
+// 配置备份 / 固件识别（借鉴 V271 生态工具）。
+func init() {
+	Register(map[string]string{
+		"备份配置": "Backup config",
+		"确定让设备备份配置到 ACS 吗？设备会把配置文件推送过来（可能包含敏感信息，落在服务器 files/backups/）。":
+			"Ask the device to back up its config to the ACS? The file may contain secrets and will be stored under files/backups/.",
+	})
+}
