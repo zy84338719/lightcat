@@ -291,15 +291,20 @@ CLI 一次性采集与服务端内建轮询（`-ontweb-url` 等配置）两条�
 
 ```bash
 lightcat redial --status                 # 状态卡片四格（IP/连接/拨号模式/WAN）
-lightcat redial --start                  # 立即重拨换 IP
+lightcat redial --start                  # 后台重拨换 IP（立刻打印 STARTED；--fg 前台）
 lightcat redial --cron                   # 定时任务入口（严格按 enabled/cron_enabled）
 lightcat redial --test-udp               # 测 UDP 连通性
 lightcat redial --test-ntfy              # 发测试通知
 lightcat redial --show-qos-log           # QoS 触发历史
 lightcat redial --clear-qos-log
 lightcat redial --show-live-qos-log      # 最近一轮实时看板
-lightcat redial --watchdog               # 前台跑 UDP 监测守护
+lightcat redial --watchdog --fg          # 前台跑 UDP 监测（systemd/procd 拉活）
+lightcat redial --start-watchdog         # 后台启动守护 / --stop-watchdog 停止
+lightcat redial --check-update           # 检查 GitHub Releases
+lightcat redial --update                 # 一键升级（备份/校验/回滚）
 ```
+
+OpenWrt 路由器侧只装 CLI 见 [openwrt/README.md](openwrt/README.md)。
 
 ### 预设（Preset）
 

@@ -105,11 +105,6 @@ func TestQoSLogPersist(t *testing.T) {
 	}
 }
 
-func TestVersionLess(t *testing.T) {
-	// 这里测 redial 包里没有 versionLess；它在 web 包。跳过。
-	t.Skip("versionLess 在 internal/web")
-}
-
 func TestMatchCronMore(t *testing.T) {
 	now := time.Date(2026, 1, 1, 4, 0, 0, 0, time.UTC)
 	if !matchCron("0 */2 * * *", now) { // hour 4 hits */2

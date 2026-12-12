@@ -968,3 +968,13 @@ func init() {
 		"名称":          "Name",
 	})
 }
+
+// 一键升级。
+func init() {
+	Register(map[string]string{
+		"一键升级": "Upgrade now",
+		"确定要升级到最新版吗？升级会替换本机二进制并重启服务，失败会自动回滚。":
+			"Upgrade to the latest release? The local binary is replaced and the service restarted; failures roll back automatically.",
+		"升级完成，请刷新页面确认版本": "Upgrade done; refresh the page to confirm the version",
+	})
+}

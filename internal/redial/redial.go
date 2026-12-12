@@ -17,6 +17,7 @@ package redial
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -815,12 +816,15 @@ func NewNtfySender(log *slog.Logger) *NtfySender {
 	}
 	return &NtfySender{
 		log: log,
-		// 参考实现关闭 TLS 校验（自建 ntfy 常见自签证书）；这里也跟随，
-		// 但超时收紧到 10s，失败重试 2 次。
+		// 与 luci-app-modem-redial 一致：自建 ntfy 常见自签证书，关闭 TLS 校验。
+		// 超时收紧到 10s，失败重试 2 次。
 		hc: &http.Client{
 			Timeout: 10 * time.Second,
 			Transport: &http.Transport{
 				TLSHandshakeTimeout: 5 * time.Second,
+				TLSClientConfig: &tls.Config{
+					InsecureSkipVerify: true, //nolint:gosec // 自签 ntfy；与参考实现同口径
+				},
 			},
 		},
 	}

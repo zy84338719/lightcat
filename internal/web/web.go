@@ -265,6 +265,7 @@ func Register(mux *http.ServeMux, st *store.Store, ctrl Controller, opt Options)
 	mux.HandleFunc("POST /api/qos/log/clear", apiGuard(s.handleQoSLogClear))
 	mux.HandleFunc("POST /settings/ntfy/test", guard(s.handleTestNtfy))
 	mux.HandleFunc("GET /api/update/check", apiGuard(s.handleCheckUpdate))
+	mux.HandleFunc("POST /api/update", apiGuard(s.handleUpgrade))
 	// /api 与 /metrics：面板登录态或 Bearer API token 二者其一（见 apiGuard）
 	mux.HandleFunc("GET /api/devices", apiGuard(s.apiDevices))
 	mux.HandleFunc("GET /api/devices/{id}", apiGuard(s.apiDevice))

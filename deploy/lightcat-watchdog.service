@@ -1,0 +1,25 @@
+[Unit]
+Description=LightCat 重拨管家 UDP QoS 监测守护
+Documentation=https://github.com/zy84338719/lightcat
+After=network-online.target acs.service
+Wants=network-online.target
+# 主服务起来后再启监测；主服务升级重启时本单元可独立跑
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@DATA@
+EnvironmentFile=-@ENVFILE@
+# 前台跑（systemd 负责拉活），PID 由 lightcat 自己写
+ExecStart=@BIN@ redial --watchdog --fg --db @DB@
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=@DATA@ @RUNDIR@
+
+[Install]
+WantedBy=multi-user.target

@@ -203,9 +203,24 @@ func (s *Server) handleQoSLogClear(w http.ResponseWriter, r *http.Request) {
 
 // handleCheckUpdate 检查 GitHub Releases 最新版（GET /api/update/check）。
 func (s *Server) handleCheckUpdate(w http.ResponseWriter, r *http.Request) {
-	// 只做「有没有新版」探测，不自动升级（LightCat 升级走 update.sh）
 	res := checkLightcatUpdate(Version)
 	writeJSON(w, res)
+}
+
+// handleUpgrade 一键升级（POST /api/update）。需要能执行 update.sh 或
+// 直接换二进制 + 重启服务 —— 跑在本机 systemd 部署上才有意义。
+func (s *Server) handleUpgrade(w http.ResponseWriter, r *http.Request) {
+	err := redial.Upgrade(Version, redial.UpgradeOptions{
+		ServiceName: "acs",
+		OnStatus: func(s2 redial.UpgradeStatus) {
+			s.log.Info("upgrade", "stage", s2.Stage, "msg", s2.Message)
+		},
+	})
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "message": "升级完成，请刷新页面确认版本"})
 }
 
 // updateCheckResult 是检查更新结果。

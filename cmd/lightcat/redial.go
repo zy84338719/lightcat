@@ -24,6 +24,9 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -42,7 +45,7 @@ func runRedial(args []string) error {
 		delay  = fs.Int("delay", 0, "断开等待秒数（默认取库里 redial_pause_sec）")
 
 		doStatus  = fs.Bool("status", false, "查询光猫状态（JSON）")
-		doStart   = fs.Bool("start", false, "立即执行一次重拨换 IP")
+		doStart   = fs.Bool("start", false, "立即执行一次重拨换 IP（默认后台守护，立刻返回 STARTED）")
 		doCron    = fs.Bool("cron", false, "定时任务模式（严格遵循 enabled/cron_enabled）")
 		doTestUDP = fs.Bool("test-udp", false, "测试当前网络 UDP 连通性并输出 JSON")
 		doTestNtfy = fs.Bool("test-ntfy", false, "发送测试 Ntfy 消息并输出 JSON")
@@ -50,16 +53,81 @@ func runRedial(args []string) error {
 		doClearQoS = fs.Bool("clear-qos-log", false, "清空 QoS 触发历史日志")
 		doLiveQoS = fs.Bool("show-live-qos-log", false, "输出最近一轮 UDP 实时看板")
 		doWatchdog = fs.Bool("watchdog", false, "运行 UDP 连通性监测守护（前台，Ctrl-C 退出）")
+		doStartWD = fs.Bool("start-watchdog", false, "后台启动 UDP 监测守护（打印 STARTED）")
+		doStopWD  = fs.Bool("stop-watchdog", false, "停止 UDP 监测守护")
+		doCheckUpd = fs.Bool("check-update", false, "检查 GitHub Releases 最新版")
+		doUpdate  = fs.Bool("update", false, "一键升级到最新版（备份旧二进制，可回滚）")
+		fg        = fs.Bool("fg", false, "前台运行（--start 不后台化，便于调试）")
+		pidDir    = fs.String("pid-dir", "", "PID 目录（默认 /var/run/lightcat 或临时目录）")
+		logFile   = fs.String("log", "", "守护日志文件（--start / --start-watchdog）")
+		service   = fs.String("service", "acs", "升级后要重启的 systemd 服务名（空 = 不重启）")
+		tag       = fs.String("tag", "", "升级到指定版本（如 v1.7.0；空 = 最新）")
 	)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
 	needStore := *doStart || *doCron || *doStatus || *doTestNtfy ||
-		*doShowQoS || *doClearQoS || *doLiveQoS || *doWatchdog
-	if !needStore && !*doTestUDP {
+		*doShowQoS || *doClearQoS || *doLiveQoS || *doWatchdog ||
+		*doStartWD || *doStopWD
+	if !needStore && !*doTestUDP && !*doCheckUpd && !*doUpdate {
 		fs.Usage()
-		return fmt.Errorf("请指定一个动作：--status / --start / --cron / --test-udp / --test-ntfy / --show-qos-log / --clear-qos-log / --show-live-qos-log / --watchdog")
+		return fmt.Errorf("请指定一个动作：--status / --start / --cron / --test-udp / --test-ntfy / --show-qos-log / --clear-qos-log / --show-live-qos-log / --watchdog / --start-watchdog / --stop-watchdog / --check-update / --update")
+	}
+
+	pidRoot := redial.PIDDir(*pidDir)
+	redialPID := filepath.Join(pidRoot, redial.RedialPIDFile)
+	watchPID := filepath.Join(pidRoot, redial.WatchdogPIDFile)
+
+	// 检查更新 / 一键升级（不需要库）
+	if *doCheckUpd {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		t, u, n, h, e := redial.CheckUpdate(lightcatVersion())
+		out := map[string]any{"current": lightcatVersion(), "latest": t, "has_update": h, "release_url": u}
+		if e != nil {
+			out["error"] = e.Error()
+		}
+		if n != "" && h {
+			out["notes"] = truncate(n, 500)
+		}
+		return enc.Encode(out)
+	}
+	if *doUpdate {
+		enc := json.NewEncoder(os.Stdout)
+		err := redial.Upgrade(lightcatVersion(), redial.UpgradeOptions{
+			Tag:         *tag,
+			ServiceName: *service,
+			OnStatus: func(st redial.UpgradeStatus) {
+				fmt.Fprintf(os.Stderr, "[%s] %s\n", st.Stage, st.Message)
+			},
+		})
+		if err != nil {
+			_ = enc.Encode(map[string]any{"ok": false, "error": err.Error()})
+			return err
+		}
+		return enc.Encode(map[string]any{"ok": true, "message": "升级完成"})
+	}
+
+	if *doStopWD {
+		msg, err := redial.StopDaemon(watchPID)
+		fmt.Println(msg)
+		return err
+	}
+	if *doStartWD {
+		if pid, ok := redial.IsDaemonRunning(watchPID); ok {
+			fmt.Printf("守护已在运行（pid %d）\n", pid)
+			return nil
+		}
+		// 子进程参数：--watchdog --fg
+		childArgs := []string{"redial", "--watchdog", "--fg", "--db", *dbPath,
+			"--url", *base, "--user", *user, "--pass", *pass}
+		if err := redial.Daemonize("LIGHTCAT_WATCHDOG_DAEMON", childArgs, *logFile); err != nil {
+			return err
+		}
+		// 父进程：等一小会儿写 PID（子进程会自己写；这里兜底用 cmd.Process）
+		// Daemonize 已 spawn；子进程在 --watchdog 分支写 PID
+		return nil
 	}
 
 	var st *store.Store
@@ -170,20 +238,66 @@ func runRedial(args []string) error {
 	}
 
 	if *doStart {
+		if !*fg {
+			// 后台守护：立刻返回 STARTED，真正重拨在子进程里跑
+			if pid, ok := redial.IsDaemonRunning(redialPID); ok {
+				fmt.Printf("重拨任务已在运行（pid %d）\n", pid)
+				return nil
+			}
+			childArgs := []string{"redial", "--start", "--fg", "--db", *dbPath,
+				"--url", *base, "--user", *user, "--pass", *pass}
+			if *wan != "" {
+				childArgs = append(childArgs, "--wan", *wan)
+			}
+			if *delay > 0 {
+				childArgs = append(childArgs, "--delay", strconv.Itoa(*delay))
+			}
+			return redial.Daemonize("LIGHTCAT_REDIAL_DAEMON", childArgs, *logFile)
+		}
+		// 子进程 / --fg：写 PID、跑完清 PID
+		_ = redial.WritePID(redialPID, os.Getpid())
+		defer redial.RemovePID(redialPID)
 		return trigger(redial.TriggerManual)
 	}
 	if *doCron {
 		return trigger(redial.TriggerCron)
 	}
 	if *doWatchdog {
-		fmt.Println("[*] [UDP Watchdog] 启动 UDP QoS 连通性监测守护（Ctrl-C 退出）...")
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		mgr.Start(ctx) // 内含定时 + QoS 两个循环
-		// 定时循环也在跑；watchdog 语义下主要看 QoS。等 ctx 取消。
-		<-ctx.Done()
-		fmt.Println("[*] [UDP Watchdog] 已退出")
-		return nil
+		if *fg || os.Getenv("LIGHTCAT_WATCHDOG_DAEMON") == "1" {
+			_ = redial.WritePID(watchPID, os.Getpid())
+			defer redial.RemovePID(watchPID)
+			fmt.Println("[*] [UDP Watchdog] 启动 UDP QoS 连通性监测守护…")
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			mgr.Start(ctx)
+			<-ctx.Done()
+			fmt.Println("[*] [UDP Watchdog] 已退出")
+			return nil
+		}
+		// 默认后台化
+		return redial.Daemonize("LIGHTCAT_WATCHDOG_DAEMON",
+			[]string{"redial", "--watchdog", "--fg", "--db", *dbPath}, *logFile)
 	}
 	return nil
+}
+
+// lightcatVersion 返回运行时版本（与面板 /buildVersion 同一口径）。
+func lightcatVersion() string {
+	// web.Version 是发版时改的唯一版本号；这里避免 cmd → web 循环，
+	// 用 go:embed 不划算，直接读构建变量或回落常量。
+	if v := strings.TrimSpace(buildVersion); v != "" {
+		return v
+	}
+	return "1.7.0"
+}
+
+// buildVersion 可由 -ldflags "-X main.buildVersion=vX.Y.Z" 注入。
+var buildVersion string
+
+func truncate(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
 }

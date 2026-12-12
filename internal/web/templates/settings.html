@@ -270,6 +270,8 @@
       <div class="wlabel"></div>
       <div class="winput"><button type="submit">{{T "保存重拨配置"}}</button>
         <button type="button" class="ghost" id="check-update" style="margin-left:10px">{{T "检查更新"}}</button>
+        <button type="button" class="ghost" id="do-upgrade" style="margin-left:10px"
+                data-confirm='{{T "确定要升级到最新版吗？升级会替换本机二进制并重启服务，失败会自动回滚。"}}'>{{T "一键升级"}}</button>
         <span id="check-update-tip" class="hint" style="margin-left:10px"></span>
       </div>
     </div>
@@ -329,6 +331,20 @@
           })
           .catch(function () { updTip.textContent = '{{T "检查失败"}}'; })
           .finally(function () { updBtn.disabled = false; });
+      });
+    }
+    var upgBtn = document.getElementById('do-upgrade');
+    if (upgBtn && updTip) {
+      upgBtn.addEventListener('click', function () {
+        upgBtn.disabled = true;
+        updTip.textContent = '{{T "检查中…"}}';
+        fetch('/api/update', {method: 'POST', credentials: 'same-origin'})
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            updTip.textContent = d.message || (d.ok ? 'OK' : (d.error || '{{T "检查失败"}}'));
+          })
+          .catch(function () { updTip.textContent = '{{T "检查失败"}}'; })
+          .finally(function () { upgBtn.disabled = false; });
       });
     }
   })();
