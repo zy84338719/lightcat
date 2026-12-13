@@ -16,7 +16,6 @@
 package restart
 
 import (
-	stderrors "errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -79,15 +78,15 @@ func Precheck(addrs []string, held map[string]bool) error {
 // FriendlyListenErr 把 bind 错误说成人话（界面上要显示给用户看）。
 func FriendlyListenErr(err error) error {
 	var opErr *net.OpError
-	if stderrors.As(err, &opErr) {
-		if stderrors.Is(opErr.Err, syscall.EADDRINUSE) {
-			return stderrors.New("端口被别的程序占用了")
+	if errors.As(err, &opErr) {
+		if errors.Is(opErr.Err, syscall.EADDRINUSE) {
+			return errors.New("端口被别的程序占用了")
 		}
-		if stderrors.Is(opErr.Err, syscall.EADDRNOTAVAIL) {
-			return stderrors.New("本机没有这个地址")
+		if errors.Is(opErr.Err, syscall.EADDRNOTAVAIL) {
+			return errors.New("本机没有这个地址")
 		}
-		if stderrors.Is(opErr.Err, syscall.EACCES) {
-			return stderrors.New("没有权限绑这个端口")
+		if errors.Is(opErr.Err, syscall.EACCES) {
+			return errors.New("没有权限绑这个端口")
 		}
 	}
 	return err
@@ -136,7 +135,7 @@ func WaitHTTP(addr string, timeout time.Duration, childAlive func() bool) error 
 		time.Sleep(150 * time.Millisecond)
 	}
 	if lastErr == nil {
-		lastErr = stderrors.New("超时")
+		lastErr = errors.New("超时")
 	}
 	return fmt.Errorf("新地址 %s 一直没起来（%v）", addr, lastErr)
 }

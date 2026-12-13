@@ -229,7 +229,7 @@ func (m *sessionManager) janitor(ctx context.Context, every time.Duration) {
 	if every <= 0 {
 		every = 30 * time.Second
 	}
-	loop.Run(ctx, loop.Config{Interval: every, Name: "session-janitor"}, func(context.Context) {
+	l := loop.Run(ctx, loop.Config{Interval: every, Name: "session-janitor"}, func(context.Context) {
 		now := time.Now()
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -239,6 +239,7 @@ func (m *sessionManager) janitor(ctx context.Context, every time.Duration) {
 			}
 		}
 	})
+	l.Wait()
 }
 
 // cookieValue 从 Cookie 头里取出指定 cookie。

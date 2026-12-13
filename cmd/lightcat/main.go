@@ -211,9 +211,10 @@ func run(args []string) error {
 			}
 			// 循环交给 oekit/concurrency/loop：一轮 panic 不会带走整个循环
 			//（手写 ticker 时一轮 poll 炸了，ontweb 采集就永久停摆且无告警）。
-			loop.Run(ctx, loop.Config{Interval: cfg.OntWebInterval, IntervalMode: loop.IntervalAfterCompletion, Name: "ontweb-poll"}, func(context.Context) {
+			l := loop.Run(ctx, loop.Config{Interval: cfg.OntWebInterval, IntervalMode: loop.IntervalAfterCompletion, Name: "ontweb-poll"}, func(context.Context) {
 				poll()
 			})
+			l.Wait()
 		})
 	}
 
@@ -457,6 +458,8 @@ func run(args []string) error {
 			_ = panelEngine.Shutdown(shutdownCtx)
 		}
 		_ = acsEngine.Shutdown(shutdownCtx)
+		// 防爆破表有后台清扫 goroutine，进程退出前收掉
+		_ = creds.Close(shutdownCtx)
 	})
 
 	scheme := "http://"

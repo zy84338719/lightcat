@@ -3,7 +3,6 @@ package web
 import (
 	"encoding/csv"
 	"encoding/json"
-	stderrors "errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -98,11 +97,11 @@ func apiErrCode(code, status int, format string, args ...any) *APIError {
 // 不用先 errors.As 成 APIError 再看字段。
 func bizCodeOf(err error) int {
 	var ae *APIError
-	if stderrors.As(err, &ae) {
+	if errors.As(err, &ae) {
 		return ae.Code
 	}
 	var be *errors.BizError
-	if stderrors.As(err, &be) {
+	if errors.As(err, &be) {
 		return be.BizCode
 	}
 	return 0

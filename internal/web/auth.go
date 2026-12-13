@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/pbkdf2"
 	"crypto/rand"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/oekit/concurrency/ratelimit"
 )
 
 // 面板（Web GUI）的登录与账号密码保护。
@@ -61,6 +64,9 @@ const (
 	loginFailWindow = 5 * time.Minute
 	loginFailLimit  = 8
 	loginLockFor    = time.Minute
+	// loginFailMaxEntries：防爆破表容量护栏。来源 IP 可伪造，不设上限会被
+	// 几十万条垃圾键撑爆内存；表满按 fail-open 丢失败样本，不拒绝合法登录。
+	loginFailMaxEntries = 4096
 )
 
 // HashPassword 生成可入库的密码散列。
@@ -113,15 +119,12 @@ type Creds struct {
 	secret []byte // 登录态 cookie 的 HMAC 密钥
 	epoch  int64  // 改密码就 +1，让所有旧登录态失效
 
-	failsMu sync.Mutex
-	fails   map[string]*loginFails
+	// lockout 是登录防爆破（fail2ban 形态）：窗口内失败达阈值锁定来源 IP 一小段，
+	// 成功登录清零。用 oekit concurrency/ratelimit.Lockout 单源实现，
+	// 滑窗老化 / 容量护栏 / 空闲回收都吃库里那套语义，不在这儿手写第二份。
+	lockout *ratelimit.Lockout
 
-	now func() time.Time // 便于单测注入时间
-}
-
-type loginFails struct {
-	count int
-	last  time.Time
+	now func() time.Time // 便于单测注入时间（Lockout 的时钟也走它）
 }
 
 // NewCreds 建一份凭据（user 为空 = 不启用鉴权）。
@@ -131,13 +134,30 @@ func NewCreds(user, hash string, secret []byte) *Creds {
 		secret = make([]byte, 32)
 		_, _ = rand.Read(secret)
 	}
-	return &Creds{
+	c := &Creds{
 		user:   strings.TrimSpace(user),
 		hash:   strings.TrimSpace(hash),
 		secret: secret,
-		fails:  map[string]*loginFails{},
 		now:    time.Now,
 	}
+	// MaxEntries 是容量护栏：来源 IP 可伪造，不设上限会被几十万条垃圾键撑爆内存。
+	// 表满按 fail-open 丢样本（不拒绝合法登录），OverCapHits 可观测。
+	c.lockout = ratelimit.NewLockout(ratelimit.LockoutConfig{
+		Window:       loginFailWindow,
+		Threshold:    loginFailLimit,
+		LockDuration: loginLockFor,
+		MaxEntries:   loginFailMaxEntries,
+		Now:          func() time.Time { return c.now() },
+	})
+	return c
+}
+
+// Close 停掉防爆破表的后台清扫（进程退出时调用）。
+func (c *Creds) Close(ctx context.Context) error {
+	if c == nil || c.lockout == nil {
+		return nil
+	}
+	return c.lockout.Close(ctx)
 }
 
 // Set 更新凭据（设置页保存时调用，立即生效）。
@@ -410,45 +430,28 @@ func (c *Creds) verify(user, pass string) bool {
 }
 
 // ---------- 失败次数限制（同一来源短时间连续失败就锁一会儿）----------
+// 语义由 ratelimit.Lockout 定义：失败样本滑动窗口计数（窗口外自然老化），
+// 达阈值进入锁定拒绝态 LockDuration（期间不延长），成功操作 Reset 清零。
 
 func (c *Creds) locked(ip string) (bool, time.Duration) {
-	c.failsMu.Lock()
-	defer c.failsMu.Unlock()
-	f, ok := c.fails[ip]
-	if !ok {
+	if c.lockout == nil {
 		return false, 0
 	}
-	if c.now().Sub(f.last) > loginFailWindow {
-		delete(c.fails, ip)
-		return false, 0
-	}
-	if f.count < loginFailLimit {
-		return false, 0
-	}
-	unlock := f.last.Add(loginLockFor)
-	if d := unlock.Sub(c.now()); d > 0 {
-		return true, d
-	}
-	delete(c.fails, ip)
-	return false, 0
+	return c.lockout.CheckLocked(ip)
 }
 
 func (c *Creds) noteFail(ip string) {
-	c.failsMu.Lock()
-	defer c.failsMu.Unlock()
-	f := c.fails[ip]
-	if f == nil || c.now().Sub(f.last) > loginFailWindow {
-		f = &loginFails{}
-		c.fails[ip] = f
+	if c.lockout == nil {
+		return
 	}
-	f.count++
-	f.last = c.now()
+	c.lockout.RecordFailure(ip)
 }
 
 func (c *Creds) clearFails(ip string) {
-	c.failsMu.Lock()
-	defer c.failsMu.Unlock()
-	delete(c.fails, ip)
+	if c.lockout == nil {
+		return
+	}
+	c.lockout.Reset(ip)
 }
 
 // validPanelUser 校验面板用户名（只允许常见字符，避免把日志/表单搞乱）。

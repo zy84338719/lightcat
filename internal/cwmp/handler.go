@@ -371,13 +371,15 @@ func (s *Server) StartJanitor(ctx context.Context) {
 		s.goBg("task-dispatch", func() {
 			// IntervalAfterCompletion：派发一轮可能要唤醒很多设备，
 			// 「本轮结束再计时」避免 tick 叠上来把设备叫个不停。
-			loop.Run(ctx, loop.Config{
+			// Wait 让停机排水等到在飞轮次结束，不与关库竞态。
+			l := loop.Run(ctx, loop.Config{
 				Interval:     s.cfg.TaskWakeInterval,
 				IntervalMode: loop.IntervalAfterCompletion,
 				Name:         "task-dispatch",
 			}, func(ctx context.Context) {
 				s.DispatchPendingTasks(ctx)
 			})
+			l.Wait()
 		})
 	}
 	// 时间校准：定时确认 NTP / 时区配置在位（吸收自上游 go-acs）
@@ -385,7 +387,8 @@ func (s *Server) StartJanitor(ctx context.Context) {
 	s.goBg("offline-sweep", func() {
 		// IntervalAfterCompletion：离线探测有并发闸，一轮可能跑很久；
 		// 固定节奏会把下一轮 tick 堆上来。完成后再计时更稳。
-		loop.Run(ctx, loop.Config{
+		// Wait 让停机排水等到在飞轮次结束，不与关库竞态。
+		l := loop.Run(ctx, loop.Config{
 			Interval:     s.cfg.OfflineCheckInterval,
 			IntervalMode: loop.IntervalAfterCompletion,
 			Name:         "offline-sweep",
@@ -406,6 +409,7 @@ func (s *Server) StartJanitor(ctx context.Context) {
 				s.log.WarnContext(ctx, "下载超时未回报，已判为失败", "count", n)
 			}
 		})
+		l.Wait()
 	})
 }
 

@@ -9,7 +9,6 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
-	stderrors "errors"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -1405,7 +1404,7 @@ func constantTimeEq(a, b string) bool {
 func writeJSONOrError(w http.ResponseWriter, payload any, err error) {
 	if err != nil {
 		var ae *APIError
-		if stderrors.As(err, &ae) {
+		if errors.As(err, &ae) {
 			writeJSONErrorCode(w, ae.Err, ae.Status, ae.Code)
 			return
 		}

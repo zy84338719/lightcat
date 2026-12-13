@@ -12,8 +12,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
+	"github.com/oekit/concurrency/loop"
 	"github.com/zy84338719/lightcat/internal/store"
 )
 
@@ -125,21 +125,22 @@ func (s *Server) SyncTimes(ctx context.Context) {
 }
 
 // StartTimeSync 起后台定时器（Interval <= 0 时不启动）。
+//
+// 循环交给 oekit/concurrency/loop：IntervalAfterCompletion 让一轮时间校准
+// （要给多台设备下发 NTP/时区确认）跑完再计时，不叠 tick；单轮 panic 不带走
+// 循环；Wait 让停机排水等到在飞轮次结束，不与关库竞态。
 func (s *Server) StartTimeSync(ctx context.Context) {
 	if s.cfg.TimeSyncInterval <= 0 {
 		return
 	}
 	s.goBg("timesync", func() {
-		s.SyncTimes(ctx)
-		t := time.NewTicker(s.cfg.TimeSyncInterval)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				s.SyncTimes(ctx)
-			}
-		}
+		l := loop.Run(ctx, loop.Config{
+			Interval:     s.cfg.TimeSyncInterval,
+			IntervalMode: loop.IntervalAfterCompletion,
+			Name:         "timesync",
+		}, func(ctx context.Context) {
+			s.SyncTimes(ctx)
+		})
+		l.Wait()
 	})
 }
