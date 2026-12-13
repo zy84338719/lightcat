@@ -1,0 +1,87 @@
+#!/bin/sh /etc/rc.common
+# LightCat 重拨管家守护（OpenWrt procd）
+#
+# 职责：
+#   1. 定时重拨 —— 按 UCI cron_time 写进 root 的 crontab（调 --cron，严格按 enabled/cron_enabled）
+#   2. UDP QoS 监测 —— procd 托管 watchdog 守护（respawn 拉活）
+#
+# UCI（/etc/config/lightcat_redial）是配置源：LuCI 改完 → 保存并应用 →
+# 本脚本 reload，crontab 与守护跟着变。CLI 侧同样以 UCI 为准（--uci）。
+
+START=95
+USE_PROCD=1
+PROG=/usr/bin/lightcat-redial
+CRON_FILE="/etc/crontabs/root"
+TAG="# lightcat_redial_cron"
+
+# uci_get 安全读 UCI（section 固定 config，key 缺省走 $3）
+uci_get() {
+	uci -q get "lightcat_redial.config.$1" 2>/dev/null || echo "$2"
+}
+
+# 1. 定时重拨：写 crontab（先清旧的再按 UCI 决定要不要写）
+setup_cron() {
+	local enabled cron_enabled cron_time
+	enabled=$(uci_get enabled 0)
+	cron_enabled=$(uci_get cron_enabled 0)
+	cron_time=$(uci_get cron_time "0 4 * * *")
+
+	mkdir -p /etc/crontabs
+	touch "$CRON_FILE"
+	sed -i "/$TAG/d" "$CRON_FILE" 2>/dev/null
+
+	if [ "$enabled" = "1" ] && [ "$cron_enabled" = "1" ]; then
+		# --cron 严格按 enabled/cron_enabled 再判一次，crontab 里多一条无害
+		echo "$cron_time $PROG --cron --uci /etc/config/lightcat_redial >> /tmp/log/lightcat-redial.log 2>&1 $TAG" >> "$CRON_FILE"
+		/etc/init.d/cron restart 2>/dev/null
+	fi
+}
+
+start_service() {
+	mkdir -p /tmp/log /var/run/lightcat
+	setup_cron
+
+	# 2. UDP QoS 监测守护（procd 托管，配置改了由 reload 触发重启）
+	local udp_enabled
+	udp_enabled=$(uci_get udp_watchdog_enabled 0)
+	if [ "$udp_enabled" != "1" ]; then
+		return 0
+	fi
+
+	procd_open_instance udp_watchdog
+	procd_set_param command "$PROG" --watchdog --fg \
+		--db /etc/lightcat/lightcat.db \
+		--pid-dir /var/run/lightcat \
+		--uci /etc/config/lightcat_redial
+	procd_set_param respawn 3600 5 0
+	procd_set_param file /etc/config/lightcat_redial
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+stop_service() {
+	# crontab 清理也放在 stop：禁用插件后不该再跑定时
+	if [ -f "$CRON_FILE" ]; then
+		sed -i "/$TAG/d" "$CRON_FILE" 2>/dev/null
+		/etc/init.d/cron restart 2>/dev/null
+	fi
+	killall -q -f "lightcat-redial.*watchdog" 2>/dev/null || true
+	rm -f /var/run/lightcat/watchdog.pid 2>/dev/null
+}
+
+reload_service() {
+	stop_service
+	start_service
+}
+
+service_triggers() {
+	procd_add_reload_trigger "lightcat_redial"
+}
+
+EXTRA_COMMANDS="redial"
+EXTRA_HELP="	redial	立即执行一次重拨换 IP"
+
+redial() {
+	$PROG --start --fg --uci /etc/config/lightcat_redial
+}

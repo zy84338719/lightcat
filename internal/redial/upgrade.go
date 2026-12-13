@@ -257,11 +257,10 @@ func Upgrade(current string, opt UpgradeOptions) error {
 	// 7. 重启服务（可选）
 	if opt.ServiceName != "" {
 		report(UpgradeStatus{Stage: "install", Message: "正在重启服务 " + opt.ServiceName + "…"})
-		cmd := exec.Command("systemctl", "restart", opt.ServiceName)
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if out, err := restartService(opt.ServiceName); err != nil {
 			// 重启失败 → 回滚
 			_ = copyFile(backup, self, 0o755)
-			_ = exec.Command("systemctl", "restart", opt.ServiceName).Run()
+			_, _ = restartService(opt.ServiceName)
 			return fail(fmt.Sprintf("重启服务失败（已回滚）：%v %s", err, out))
 		}
 	}
@@ -269,6 +268,22 @@ func Upgrade(current string, opt UpgradeOptions) error {
 	ok := true
 	report(UpgradeStatus{Stage: "done", Message: "升级完成 → v" + tag + "（备份：" + backup + "）", Success: &ok})
 	return nil
+}
+
+// restartService 重启服务：systemd 环境用 systemctl，OpenWrt 用 /etc/init.d/ 同名脚本。
+// 升级的是路由器上的 lightcat-redial 时（无 systemd），后者是唯一路径。
+func restartService(name string) ([]byte, error) {
+	if _, err := exec.LookPath("systemctl"); err == nil {
+		if out, err := exec.Command("systemctl", "restart", name).CombinedOutput(); err == nil {
+			return out, nil
+		}
+		// systemctl 在但服务不存在（OpenWrt 上会是这种情况）→ 继续试 init.d
+	}
+	initd := "/etc/init.d/" + name
+	if _, err := os.Stat(initd); err == nil {
+		return exec.Command(initd, "restart").CombinedOutput()
+	}
+	return nil, fmt.Errorf("找不到服务管理器（systemctl 或 %s）", initd)
 }
 
 func downloadAny(urls []string, dest string) error {

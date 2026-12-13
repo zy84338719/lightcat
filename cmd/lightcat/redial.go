@@ -60,8 +60,9 @@ func runRedial(args []string) error {
 		fg         = fs.Bool("fg", false, "前台运行（--start 不后台化，便于调试）")
 		pidDir     = fs.String("pid-dir", "", "PID 目录（默认 /var/run/lightcat 或临时目录）")
 		logFile    = fs.String("log", "", "守护日志文件（--start / --start-watchdog）")
-		service    = fs.String("service", "acs", "升级后要重启的 systemd 服务名（空 = 不重启）")
+		service    = fs.String("service", "acs", "升级后要重启的服务名（systemd 或 /etc/init.d/ 同名脚本；空 = 不重启）")
 		tag        = fs.String("tag", "", "升级到指定版本（如 v1.7.0；空 = 最新）")
+		uciPath    = fs.String("uci", "", "OpenWrt UCI 配置文件（默认 /etc/config/lightcat_redial，存在则以它为准）")
 	)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -150,14 +151,34 @@ func runRedial(args []string) error {
 	}
 
 	creds := redial.DeviceCreds{URL: *base, User: *user, Pass: *pass}
+	// OpenWrt：UCI 里有光猫地址/账号就当回退（显式参数优先）
+	uciCfg, hasUCI := redial.LoadConfigFromUCI(resolveUCIPath(*uciPath))
+	if hasUCI {
+		if creds.URL == "" {
+			creds.URL = uciCfg.RouterURL
+		}
+		if creds.User == "" {
+			creds.User = uciCfg.Username
+		}
+		if creds.Pass == "" {
+			creds.Pass = uciCfg.Password
+		}
+	}
 	if creds.URL == "" {
 		creds.URL = "http://192.168.1.1"
 	}
-	mgr := redial.New(redial.Options{Store: st, Creds: creds})
+	mgr := redial.New(redial.Options{Store: st, Creds: creds, UCIPath: resolveUCIPath(*uciPath)})
+
+	// loadCfg 按优先级取配置：UCI（OpenWrt）> settings 表 > 默认值。
+	// 一次性动作（--status / --test-udp / --start）与守护循环共用同一口径。
+	loadCfg := func() redial.Config {
+		cfg, _, _ := redial.LoadConfigWith(st, resolveUCIPath(*uciPath))
+		return cfg
+	}
 
 	// 一次性探测 UDP 不依赖库
 	if *doTestUDP {
-		cfg := redial.LoadConfig(st)
+		cfg := loadCfg()
 		round := redial.ProbeAll(cfg.QoSTargets, redial.DefaultUdpTimeout, false)
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -202,7 +223,7 @@ func runRedial(args []string) error {
 
 	// 触发重拨的公共路径
 	trigger := func(source redial.TriggerSource) error {
-		cfg := redial.LoadConfig(st)
+		cfg := loadCfg()
 		targetWan := *wan
 		if targetWan == "" {
 			targetWan = cfg.WANName
@@ -291,6 +312,15 @@ func runRedial(args []string) error {
 			[]string{"redial", "--watchdog", "--fg", "--db", *dbPath, "--pid-dir", pidRoot}, *logFile)
 	}
 	return nil
+}
+
+// resolveUCIPath 决定 UCI 配置文件路径：显式 --uci 优先，否则用 OpenWrt 默认路径。
+// 文件不存在不算错 —— LoadConfigFromUCI 会回退到 settings 表（完整 LightCat 场景）。
+func resolveUCIPath(p string) string {
+	if strings.TrimSpace(p) != "" {
+		return strings.TrimSpace(p)
+	}
+	return redial.UCIPath
 }
 
 // lightcatVersion 返回运行时版本（与面板 /buildVersion 同一口径）。

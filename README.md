@@ -54,6 +54,10 @@
   设备上报命中时动作在**同一次会话**里按序下发（纳管即配好，不用等下一轮周期）
 - **固件远程升级**：面板上传固件 → 给设备下发 Download → 设备自己来拉（内置文件服务）→
   TransferComplete 回报成败，任务历史全程可见；支持 DelaySeconds 错峰
+- **配置备份与固件识别**：面板「备份配置」让设备把配置 Upload 到 ACS（落 `files/backups/`，
+  TransferComplete 结案）；上传华为升级包时按文件头 + 文件名自动识别型号/版本填元数据；
+  ProbeFamily 设备指纹识别 huawei-ssmp / zte-gch / fiberhome（只吸收设备管理能力，
+  不做凭据提取 / 固件改包）
 - **HTTPS**：配 `-tls-cert` / `-tls-key` 后 ACS 与面板一起切 TLS（运营商固件要求 https 的场景）
 - **可观测与自动化**：`/metrics` 输出 Prometheus 文本格式；`/api/*` 与 `/metrics` 支持
   Bearer API token（`-api-token`），脚本与抓取器不用面板登录态
@@ -86,12 +90,16 @@
 
 ![设置](docs/images/settings.png)
 
+在线演示（面板 UI 测试页 + OpenWrt 安装向导，静态页可离线打开）：
+**[zy84338719.github.io/lightcat](https://zy84338719.github.io/lightcat/)** —— 源码在 [`website/`](website/)，
+不含真实设备信息。
+
 ## 安装（Release 包）
 
-从 [Releases](https://github.com/hakureiyuyuko/go-acs/releases) 下对应架构的包，解压后一条命令装成 systemd 服务：
+从 [Releases](https://github.com/zy84338719/lightcat/releases) 下对应架构的包，解压后一条命令装成 systemd 服务：
 
 ```bash
-VERSION=1.3.0                                   # 换成你下载的那个版本（≤1.2.x 的包名是 acs-*）
+VERSION=1.8.0                                   # 换成你下载的那个版本（≤1.2.x 的包名是 acs-*）
 tar xzf lightcat-$VERSION-linux-amd64.tar.gz
 cd lightcat-$VERSION-linux-amd64
 sudo ./install.sh                                                # 默认 CWMP 与面板都走 :7547
@@ -304,7 +312,57 @@ lightcat redial --check-update           # 检查 GitHub Releases
 lightcat redial --update                 # 一键升级（备份/校验/回滚）
 ```
 
-OpenWrt 路由器侧只装 CLI 见 [openwrt/README.md](openwrt/README.md)。
+#### OpenWrt 路由器侧：重拨管家（CLI + LuCI 界面）
+
+路由器上装的是**重拨管家**（不含 ACS），能力与
+[luci-app-modem-redial](https://github.com/aishlai/luci-app-modem-redial) 对齐，
+含 LuCI 界面与一键升级。两个包配合装（源码在 `deploy/lightcat-redial/` 与
+`deploy/luci-app-lightcat-redial/`）：
+
+| 包 | 内容 | 依赖 |
+|---|---|---|
+| `lightcat-redial` | CLI + procd 守护 + UCI 配置 | libc |
+| `luci-app-lightcat-redial` | LuCI 界面（配置 / 操作 / 日志 / QoS 看板 / 升级弹窗） | lightcat-redial |
+
+| 能力 | LuCI | CLI |
+|---|---|---|
+| 状态卡片（公网 IP / 连接 / 拨号模式 / WAN） | 页面顶部 | `--status` |
+| 立即重拨换 IP（带确认弹窗） | 按钮 | `--start` |
+| 定时重拨（5 段 cron，写 crontab） | 表单 | `--cron` |
+| UDP QoS 监测自动重拨 | 表单开关 | `--watchdog` |
+| QoS 实时看板 / 触发历史 | 页面内嵌 | `--show-live-qos-log` / `--show-qos-log` |
+| Ntfy 消息推送（4 类事件分级） | 表单 + 测试按钮 | `--test-ntfy` |
+| **检查更新 + 一键升级** | 按钮 + 新版本弹窗 | `--check-update` / `--update` |
+
+一键升级：查 GitHub Releases → 下载 → **SHA256 强制校验** → 备份 → 换二进制 → 重启服务
+（systemd 或 `/etc/init.d/` 都认），失败自动回滚。
+
+**配置源是 UCI**（`/etc/config/lightcat_redial`，LuCI 改的就是它）——
+CLI 以 `--uci` 读它、整体覆盖 SQLite settings 表同名项，所以 LuCI 改完
+`service lightcat-watchdog reload` 即生效；完整 LightCat 面板场景（无 UCI 文件）
+走 settings 表，两套互不干扰。字段说明见 `deploy/lightcat-redial/files/lightcat-redial.config`。
+
+**打包与安装**（ipk / apk 双格式，两种包 × 两种格式）：
+
+```bash
+# 一条路打出全部四种包（也可 --goarch arm / 386）
+scripts/build-openwrt-packages.sh --goarch arm64 -a aarch64_cortex-a53
+# 产物在 dist/openwrt/；发版时 GitHub Actions（openwrt-packages.yml）自动构建并挂到 Release
+
+# 装到路由器（两个包都装，LuCI 界面才完整）
+opkg install lightcat-redial_*_aarch64_cortex-a53.ipk luci-app-lightcat-redial_*_all.ipk   # ≤ 24.10
+apk add --allow-untrusted lightcat-redial-*.apk luci-app-lightcat-redial-*.apk            # ≥ 25.12
+```
+
+架构对照（`-a` 填 OpenWrt 架构名，`--goarch` 填 Go 架构）：
+`aarch64_cortex-a53`→`arm64`、`x86_64`→`amd64`、`arm_cortex-a7_neon-vfpv4`→`arm`（默认 GOARM=7）、
+`i386_pentium4`→`386`。**mips / mipsle 编不过**（modernc.org/sqlite 不支持），可用
+amd64 / arm64 / arm / 386 / riscv64。`all`（ipk）/`noarch`（apk）是两种包格式的「无架构」写法差异。
+
+走 OpenWrt SDK 的传统构建（可选）：把 `deploy/lightcat-redial/` 拷进 SDK 的
+`package/network/utils/`，`make package/lightcat-redial/compile V=s` ——
+旧 SDK 产 .ipk、新 SDK 产 .apk，同一份 Makefile 两边都认。在线向导见
+[zy84338719.github.io/lightcat/openwrt.html](https://zy84338719.github.io/lightcat/openwrt.html)。
 
 ### 预设（Preset）
 
@@ -419,8 +477,9 @@ internal/cwmp/      协议核心：SOAP 编解码、会话、任务、诊断、C
 internal/store/     SQLite：设备 / 参数 / 任务 / 上报记录（迁移走 user_version）
 internal/web/       Web UI 与 JSON API（模板 + 少量原生 JS，无前端框架）
 test/cpesim/        自研 CPE 模拟器（大量开关，验收靠它）
-deploy/             发布包里的安装 / 升级 / 卸载脚本与 systemd 单元模板
-scripts/            打包、验收、压测、参考实现拉取、开发用起停脚本
+deploy/             发布包里的安装 / 升级 / 卸载脚本、systemd 单元与 OpenWrt 打包工程
+website/            静态演示站（面板 UI 测试页 + OpenWrt 安装向导，走 GitHub Pages）
+scripts/            打包（含 OpenWrt ipk/apk）、验收、压测、参考实现拉取、开发用起停脚本
 docs/               需求文档、发布说明与实现笔记
 ```
 

@@ -29,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oekit/concurrency/loop"
 	"github.com/oekit/concurrency/retry"
 	"github.com/zy84338719/lightcat/internal/ontweb"
 	"github.com/zy84338719/lightcat/internal/store"
@@ -193,8 +194,10 @@ func LoadConfig(st *store.Store) Config {
 
 // LoadConfigCached 带短 TTL 的配置读取（后台循环用）。
 // 面板保存后最多 5 秒生效；一次查询足够覆盖多个 tick。
+// OpenWrt 场景（Options.UCIPath 有值）以 UCI 为准 —— LuCI 改完配置，
+// 重启服务或等 TTL 过期即生效。
 func (m *Manager) LoadConfigCached() Config {
-	if m.st == nil {
+	if m.st == nil && m.uciPath == "" {
 		return LoadConfig(nil)
 	}
 	m.cfgMu.Lock()
@@ -207,7 +210,7 @@ func (m *Manager) LoadConfigCached() Config {
 		return c
 	}
 	m.cfgMu.Unlock()
-	cfg := LoadConfig(m.st)
+	cfg, _, _ := LoadConfigWith(m.st, m.uciPath)
 	m.cfgMu.Lock()
 	m.cfgCache = cfg
 	m.cfgAt = time.Now()
@@ -274,6 +277,9 @@ type Manager struct {
 	cfgCache Config
 	cfgAt    time.Time
 	cfgTTL   time.Duration
+
+	// uciPath 非空时配置以 UCI 为准（OpenWrt 场景，见 LoadConfigWith）。
+	uciPath string
 }
 
 // AlertSink 是告警落库接口（避免与 internal/alert 循环依赖，由 main 注入）。
@@ -289,6 +295,10 @@ type Options struct {
 	Creds   DeviceCreds
 	Alerts  AlertSink
 	LogSize int
+	// UCIPath 是 OpenWrt 的 UCI 配置文件（非空且文件存在时，
+	// 配置以 UCI 为准、settings 表回退 —— 见 LoadConfigWith）。
+	// 完整 LightCat 面板场景留空即可，配置走 settings 表。
+	UCIPath string
 }
 
 // New 构造 Manager。
@@ -309,6 +319,7 @@ func New(opt Options) *Manager {
 		creds:        opt.Creds,
 		alerts:       opt.Alerts,
 		ntfy:         NewNtfySender(opt.Log),
+		uciPath:      opt.UCIPath,
 		running:      map[string]bool{},
 		logs:         NewLogBuffer(opt.LogSize),
 		lastCronFire: map[string]string{},
@@ -643,17 +654,20 @@ func (m *Manager) Start(ctx context.Context) {
 	go m.loopQoS(ctx)
 }
 
+// loopCron 定时重拨的周期循环。
+//
+// 交给 oekit/concurrency/loop：一次重拨要走完 Manual → 等待 → AlwaysOn →
+// 等新 IP（约 20 秒），IntervalAfterCompletion 让跑完再计时 30 秒，不叠 tick；
+// 单轮 panic 不带走循环；Wait 让停机排水等到在飞的重拨结束。
 func (m *Manager) loopCron(ctx context.Context) {
-	t := time.NewTicker(30 * time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case now := <-t.C:
-			m.tickCron(ctx, now)
-		}
-	}
+	l := loop.Run(ctx, loop.Config{
+		Interval:     30 * time.Second,
+		IntervalMode: loop.IntervalAfterCompletion,
+		Name:         "redial-cron",
+	}, func(ctx context.Context) {
+		m.tickCron(ctx, time.Now())
+	})
+	l.Wait()
 }
 
 func (m *Manager) tickCron(ctx context.Context, now time.Time) {

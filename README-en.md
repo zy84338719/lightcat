@@ -93,14 +93,18 @@ can click “Restart the service now” instead of going back to the command lin
 
 ![Settings](docs/images/settings.png)
 
+Live demo (panel UI test pages + OpenWrt install guide, static pages work offline):
+**[zy84338719.github.io/lightcat](https://zy84338719.github.io/lightcat/)** — sources in [`website/`](website/),
+no real device data.
+
 ## Install (release package)
 
 Download the package for your architecture from
-[Releases](https://github.com/hakureiyuyuko/go-acs/releases), extract it, and install it as a systemd service
+[Releases](https://github.com/zy84338719/lightcat/releases), extract it, and install it as a systemd service
 with one command:
 
 ```bash
-VERSION=1.3.0                                   # replace with the version you downloaded (≤1.2.x tarballs are named acs-*)
+VERSION=1.8.0                                   # replace with the version you downloaded (≤1.2.x tarballs are named acs-*)
 tar xzf lightcat-$VERSION-linux-amd64.tar.gz
 cd lightcat-$VERSION-linux-amd64
 sudo ./install.sh                                                # by default both CWMP and panel use :7547

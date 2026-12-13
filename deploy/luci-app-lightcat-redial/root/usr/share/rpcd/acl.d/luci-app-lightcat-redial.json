@@ -1,0 +1,32 @@
+{
+	"luci-app-lightcat-redial": {
+		"description": "Grant access to lightcat-redial",
+		"read": {
+			"uci": [ "lightcat_redial" ],
+			"file": {
+				"/tmp/log/lightcat-redial.log": [ "read" ],
+				"/tmp/log/lightcat-redial-update-cache.json": [ "read" ],
+				"/usr/bin/lightcat-redial": [ "exec" ],
+				"/usr/bin/lightcat-redial *": [ "exec" ],
+				"/etc/init.d/lightcat-watchdog": [ "exec" ],
+				"/etc/init.d/lightcat-watchdog *": [ "exec" ]
+			},
+			"ubus": {
+				"file": [ "read", "exec" ]
+			}
+		},
+		"write": {
+			"uci": [ "lightcat_redial" ],
+			"file": {
+				"/tmp/log/lightcat-redial.log": [ "read", "write" ],
+				"/usr/bin/lightcat-redial": [ "exec" ],
+				"/usr/bin/lightcat-redial *": [ "exec" ],
+				"/etc/init.d/lightcat-watchdog": [ "exec" ],
+				"/etc/init.d/lightcat-watchdog *": [ "exec" ]
+			},
+			"ubus": {
+				"file": [ "write", "exec" ]
+			}
+		}
+	}
+}
