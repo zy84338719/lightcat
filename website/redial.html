@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2357aeff'/%3E%3Cstop offset='1' stop-color='%237c8fff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url%28%23g%29'/%3E%3Cline x1='21' y1='33' x2='15' y2='17' stroke='white' stroke-width='4.5' stroke-linecap='round'/%3E%3Cline x1='43' y1='33' x2='49' y2='17' stroke='white' stroke-width='4.5' stroke-linecap='round'/%3E%3Crect x='12' y='33' width='40' height='15' rx='5' fill='white'/%3E%3Ccircle cx='20' cy='40.5' r='2' fill='%233f6fe0'/%3E%3Ccircle cx='27' cy='40.5' r='2' fill='%233f6fe0'/%3E%3Crect x='33' y='38.8' width='13' height='3.4' rx='1.7' fill='%233f6fe0' opacity='.55'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="dark light">
+<title>重拨管家 · LightCat 光猫管家</title>
+<link rel="stylesheet" href="style.css">
+<script>
+  // 在样式生效之前把主题定下来，避免刷新时先闪一下暗色
+  (function () {
+    try {
+      var t = localStorage.getItem("theme");
+      if (t !== "light" && t !== "dark") {
+        t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches)
+          ? "light" : "dark";
+      }
+      document.documentElement.setAttribute("data-theme", t);
+    } catch (e) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+  })();
+</script>
+</head>
+<body>
+<header class="top">
+  <h1><a href="index.html">LightCat 光猫管家<span class="ver" title="当前版本">v1.8.0</span></a></h1>
+  <nav class="nav">
+    <a class="ghost" href="overview.html"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>设备列表</a>
+    <a class="ghost" href="overview.html#inventory"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>清单</a>
+    <a class="ghost" href="device.html#alerts"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>告警（3）</a>
+    <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>预设</a>
+    <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>固件</a>
+    <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>设置</a>
+  </nav>
+  <div class="spacer"></div>
+  <a class="ghost" href="device.html">设备详情</a>
+  <a class="ghost active" href="redial.html">重拨管家</a>
+  <a class="ghost" href="openwrt.html">安装向导</a>
+  <button id="theme-toggle" class="ghost" type="button" title="切换日间 / 夜间模式">主题</button>
+  <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>帮助</a>
+  <a class="ghost" href="#" title="演示站暂不支持切换语言">EN</a>
+</header>
+
+<main>
+  <div class="crumb"><a href="overview.html">设备列表</a> / 重拨管家</div>
+  <div class="notice">演示数据，来自 CPE 模拟器，不含真实设备信息。本页还原真实面板「设置 → 重拨管家」与设备页重拨区块的合并视图。</div>
+
+  <h2 id="status"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>重拨换 IP</h2>
+  <div class="hint">
+    通过光猫 Web 后台把拨号方式在 Manual / AlwaysOn 之间切一圈，强制重新拨号拿新公网 IP。
+    用来解除运营商绑定在当前 IP 上的 UDP QoS 限速。约 20 秒完成，结束会自动退出登录释放单用户会话锁。
+    手动重拨在设备详情页触发；本页看总状态、配定时与监测。
+  </div>
+
+  <div class="tablewrap" style="margin-bottom:10px">
+    <table>
+      <thead>
+        <tr>
+          <th>当前公网 IP</th>
+          <th>连接状态</th>
+          <th>拨号模式</th>
+          <th>目标 WAN</th>
+          <th>主重拨设备</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono">1.2.3.4</td>
+          <td><span class="badge on">已连接</span></td>
+          <td>AlwaysOn</td>
+          <td class="mono">2_INTERNET_R_VID_3961</td>
+          <td><a href="device.html">书房光猫</a> <span class="hint">48575443F0E1D2C3</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="actionbar">
+    <button type="button">立即重拨换 IP</button>
+    <button type="button" class="ghost">刷新状态</button>
+    <button type="button" class="ghost">清空日志</button>
+    <span class="hint" style="margin-left:8px">冷却中，剩余 42 秒（QoS 监测避让）</span>
+  </div>
+
+  <h2 id="log"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>执行日志</h2>
+  <div class="hint">内存环形缓冲，面板轮询刷新；成功后 5 秒自动收起（失败保留）。设备详情页有同款日志流。</div>
+  <pre id="redial-log" class="mono" style="max-height:240px;overflow:auto;background:#0f1419;color:#c9d1d9;padding:12px;border-radius:8px;font-size:12px">[2026-02-10 09:02:11] 登录光猫 Web 后台…成功（会话 1/1）
+[2026-02-10 09:02:12] 目标 WAN: 2_INTERNET_R_VID_3961
+[2026-02-10 09:02:12] 当前公网 IP: 203.0.113.27，连接状态: 已连接
+[2026-02-10 09:02:13] 拨号模式 AlwaysOn → Manual，等待重新拨号…
+[2026-02-10 09:02:28] 连接断开，等待获取新 IP…
+[2026-02-10 09:02:33] 新公网 IP: 1.2.3.4
+[2026-02-10 09:02:33] 拨号模式 Manual → AlwaysOn
+[2026-02-10 09:02:34] 重拨完成，耗时 23 秒；已退出登录，释放会话锁</pre>
+  <div class="notice ok" style="margin-top:8px">重拨完成，5 秒后自动收起日志（点「立即重拨换 IP」可再次触发）</div>
+
+  <h2 id="config"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>重拨管家配置</h2>
+  <div class="hint" style="margin:-4px 0 12px">
+    对应真实面板「设置 → 重拨管家」四块：光猫配置 / 定时重拨 / 监测重拨 / 消息推送。
+    配置存在 settings 表，保存即生效（演示页表单为静态展示）。
+  </div>
+
+  <form method="post" action="#" class="wform">
+    <h3>光猫配置</h3>
+    <div class="wrow">
+      <div class="wlabel">启用重拨功能</div>
+      <div class="winput">
+        <label><input type="checkbox" checked disabled> 开启</label>
+      </div>
+    </div>
+    <div class="wrow">
+      <div class="wlabel">目标 WAN 名称</div>
+      <div class="winput">
+        <input type="text" value="2_INTERNET_R_VID_3961" placeholder="2_INTERNET_R_VID_3961" spellcheck="false" disabled>
+        <div class="hint">按名称子串匹配要重拨的 WAN 连接（留空取第一条上网连接）</div>
+      </div>
+    </div>
+    <div class="wrow">
+      <div class="wlabel">切换后等待秒数</div>
+      <div class="winput">
+        <input type="number" value="3" min="1" max="60" style="width:100px" disabled>
+        <div class="hint">每步切换之间的等待（给光猫落配置的时间）</div>
+      </div>
+    </div>
+
+    <h3>定时重拨</h3>
+    <div class="wrow">
+      <div class="wlabel">启用定时自动重拨</div>
+      <div class="winput">
+        <label><input type="checkbox" disabled> 启用</label>
+        <div class="hint">按 cron 表达式自动重拨换 IP（比如每天凌晨 4 点换个新 IP）</div>
+      </div>
+    </div>
+    <div class="wrow">
+      <div class="wlabel">cron 表达式</div>
+      <div class="winput">
+        <input type="text" value="0 4 * * *" placeholder="0 4 * * *" spellcheck="false" disabled>
+        <div class="hint">5 段 cron；默认每天凌晨 4 点。绑定「主重拨设备」执行。</div>
+      </div>
+    </div>
+    <div class="wrow">
+      <div class="wlabel">主重拨设备</div>
+      <div class="winput">
+        <select disabled>
+          <option>书房光猫（48575443F0E1D2C3）</option>
+          <option>客厅光猫（48575443B7A69584）</option>
+          <option>（不选：定时与 QoS 不自动重拨）</option>
+        </select>
+        <div class="hint">定时重拨与 UDP QoS 自动重拨作用在这一台（家庭场景通常是出口光猫）</div>
+      </div>
+    </div>
+
+    <h3>监测重拨</h3>
+    <div class="wrow">
+      <div class="wlabel">启用 UDP QoS 监测</div>
+      <div class="winput">
+        <label><input type="checkbox" checked disabled> 启用</label>
+        <div class="hint">周期性探测高敏 UDP 目标（DNS/STUN/NTP），连续全不通自动重拨换 IP。任一目标通 = 网络正常。</div>
+      </div>
+    </div>
+    <div class="wrow">
+      <div class="wlabel">探测参数</div>
+      <div class="winput">
+        <span>探测间隔 <input type="number" value="60" min="5" max="3600" style="width:90px" disabled> 秒</span>
+        <span style="margin-left:12px">连续失败阈值 <input type="number" value="2" min="1" max="20" style="width:70px" disabled> 次</span>
+        <span style="margin-left:12px">触发后冷却 <input type="number" value="180" min="10" max="3600" style="width:90px" disabled> 秒</span>
+      </div>
+    </div>
+    <div class="wrow">
+      <div class="wlabel">UDP 探测目标</div>
+      <div class="winput">
+        <input type="text" value="udp://1.1.1.1:53, udp://stun.qq.com:3478, udp://ntp.aliyun.com:123" spellcheck="false" disabled>
+        <div class="hint">逗号分隔；DNS 53 / STUN 3478 / NTP 123 是默认目标</div>
+      </div>
+    </div>
+
+    <h3>QoS 看板</h3>
+    <div class="wrow">
+      <div class="wlabel">实时监测看板</div>
+      <div class="winput">
+        <pre class="mono" style="max-height:220px;overflow:auto;background:#0f1419;color:#c9d1d9;padding:12px;border-radius:8px;font-size:12px">轮次 #182  2026-02-10 09:14:00  （探测间隔 60s，失败阈值 2，冷却 180s）
+  DNS   udp://1.1.1.1:53          ✓ 通  12ms
+  STUN  udp://stun.qq.com:3478     ✓ 通  28ms
+  NTP   udp://ntp.aliyun.com:123   ✓ 通  35ms
+判定：任一目标通 = 网络正常（连续失败 0/2）
+
+轮次 #181  2026-02-10 09:13:00
+  DNS   udp://1.1.1.1:53          ✓ 通  11ms
+  STUN  udp://stun.qq.com:3478     ✗ 不通（timeout 2s）
+  NTP   udp://ntp.aliyun.com:123   ✗ 不通（timeout 2s）
+判定：任一目标通 = 网络正常（连续失败 0/2）
+
+轮次 #180  2026-02-10 09:12:00
+  DNS   udp://1.1.1.1:53          ✗ 不通（timeout 2s）
+  STUN  udp://stun.qq.com:3478     ✗ 不通（timeout 2s）
+  NTP   udp://ntp.aliyun.com:123   ✗ 不通（timeout 2s）
+判定：全部不通，连续失败 1/2</pre>
+        <div class="actionbar" style="margin-top:6px">
+          <button type="button" class="ghost">立即探测一轮</button>
+          <span class="hint" style="margin-left:8px">探测会避开重拨冷却期（QoS 监测避让）</span>
+        </div>
+      </div>
+    </div>
+
+    <h3>QoS 触发重拨历史</h3>
+    <div class="wrow">
+      <div class="wlabel">触发历史</div>
+      <div class="winput">
+        <pre class="mono" style="max-height:180px;overflow:auto;background:#0f1419;color:#c9d1d9;padding:12px;border-radius:8px;font-size:12px">[2026-02-08 22:41:05] UDP QoS 阻断触发自动重拨：连续 2 轮全部不通 → 重拨成功，新 IP 203.0.113.27（冷却 180s）
+[2026-02-05 19:02:44] UDP QoS 阻断触发自动重拨：连续 2 轮全部不通 → 重拨成功，新 IP 198.51.100.66（冷却 180s）
+[2026-02-01 03:15:12] UDP QoS 阻断触发自动重拨：连续 2 轮全部不通 → 重拨失败（光猫无响应），已回滚 AlwaysOn</pre>
+        <div class="actionbar" style="margin-top:6px">
+          <button type="button" class="ghost">清空 QoS 日志</button>
+          <span class="hint" style="margin-left:8px">持久化在 settings，重启不丢</span>
+        </div>
+      </div>
+    </div>
+
+    <h3>消息推送</h3>
+    <div class="wrow">
+      <div class="wlabel">Ntfy 通知</div>
+      <div class="winput">
+        <label><input type="checkbox" checked disabled> 启用</label>
+        <input type="text" value="https://ntfy.sh" placeholder="https://ntfy.sh" spellcheck="false" style="width:220px;margin-left:8px" disabled>
+        <input type="text" value="home-ont-alerts" placeholder="topic" spellcheck="false" style="width:160px;margin-left:8px" disabled>
+        <input type="password" value="" placeholder="（已设置，留空不改）" autocomplete="off" style="width:160px;margin-left:8px" disabled>
+      </div>
+    </div>
+    <div class="wrow">
+      <div class="wlabel">通知事件</div>
+      <div class="winput">
+        <label style="margin-right:12px"><input type="checkbox" checked disabled> 手动重拨完成时通知</label>
+        <label style="margin-right:12px"><input type="checkbox" checked disabled> 定时自动重拨完成时通知</label>
+      </div>
+    </div>
+    <div class="wrow">
+      <div class="wlabel"></div>
+      <div class="winput">
+        <label style="margin-right:12px"><input type="checkbox" checked disabled> UDP QoS 阻断触发换 IP 时通知</label>
+        <label><input type="checkbox" checked disabled> 重拨失败告警通知</label>
+      </div>
+    </div>
+    <div class="wrow">
+      <div class="wlabel"></div>
+      <div class="winput">
+        <button type="button" class="ghost">发送测试通知</button>
+        <span class="hint" style="margin-left:10px">分级：手动 p3 / 定时 p2 / QoS p4 / 失败 p5</span>
+      </div>
+    </div>
+
+    <div class="wrow">
+      <div class="wlabel"></div>
+      <div class="winput">
+        <button type="button">保存重拨配置</button>
+        <button type="button" class="ghost" style="margin-left:10px">检查更新</button>
+        <button type="button" class="ghost" style="margin-left:10px">一键升级</button>
+        <span class="hint" style="margin-left:10px">一键升级：GitHub Release → SHA256 强制校验 → 备份 → 换二进制 → 重启，失败回滚</span>
+      </div>
+    </div>
+  </form>
+
+  <h2 id="cli"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>CLI 速查</h2>
+  <div class="hint">面板之外，命令行有同款能力（OpenWrt 路由器上单独装 CLI 见 <a href="openwrt.html">安装向导</a>）。</div>
+  <pre class="mono" style="max-height:280px;overflow:auto;background:#0f1419;color:#c9d1d9;padding:12px;border-radius:8px;font-size:12px">lightcat redial --status                 # 状态卡片四格（IP / 连接 / 拨号模式 / WAN）
+lightcat redial --start                  # 后台重拨换 IP（立刻打印 STARTED；--fg 前台）
+lightcat redial --cron                   # 定时任务入口（严格按 enabled/cron_enabled）
+lightcat redial --test-udp               # 测 UDP 连通性
+lightcat redial --test-ntfy              # 发测试通知
+lightcat redial --show-qos-log           # QoS 触发历史
+lightcat redial --clear-qos-log          # 清空 QoS 历史
+lightcat redial --show-live-qos-log      # 最近一轮实时看板
+lightcat redial --watchdog --fg          # 前台跑 UDP 监测（systemd / procd 拉活）
+lightcat redial --start-watchdog         # 后台启动守护 / --stop-watchdog 停止
+lightcat redial --check-update           # 检查 GitHub Releases
+lightcat redial --update                 # 一键升级（备份 / 校验 / 回滚）</pre>
+
+  <div class="hint" style="margin-top:18px">
+    背景参考：运营商（典型是北京联通）对高并发 UDP 流量按<b>当前公网 IP</b> 做 QoS 限速甚至阻断；
+    实测只要光猫重新拨号拿到新 IP，限制立刻解除。行为与
+    <a href="https://github.com/aishlai/luci-app-modem-redial">luci-app-modem-redial</a>
+    三步时序 / 探测轮数 / 回滚重试一致。
+  </div>
+</main>
+
+<footer class="hint" style="max-width:1100px;margin:26px auto 30px;padding:0 22px">
+  演示数据，来自 CPE 模拟器，不含真实设备信息。
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

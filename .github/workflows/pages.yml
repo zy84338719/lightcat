@@ -1,0 +1,57 @@
+# GitHub Pages：部署 website/ —— 面板 UI 演示/测试页 + OpenWrt 安装向导。
+# 站点地址：https://zy84338719.github.io/lightcat/
+#
+# 触发：website/ 有改动推上 main，或手动触发。
+# 用官方 Pages 三件套（configure-pages / upload-pages-artifact / deploy-pages），
+# 不用 gh-pages 分支 —— 产物不进历史。
+name: Pages
+
+on:
+  push:
+    branches: ["main"]
+    paths: ["website/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 部署是串行的：后一次推覆盖前一次，但别把进行中的那次取消掉
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: 部署 website/ 到 Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 站点自检（外链资源必须为零）
+        run: |
+          set -euo pipefail
+          # 静态站零外部依赖是项目原则：不允许 CDN / 外链 CSS/JS
+          if grep -rnE '<(script|link)[^>]+(src|href)="https?://' website/*.html; then
+            echo "✗ website/ 里有外链 CSS/JS，与零依赖原则冲突"
+            exit 1
+          fi
+          # 模板语法残留说明页面没静态化
+          if grep -rn '{{' website/*.html; then
+            echo "✗ website/ 里有 Go 模板语法残留"
+            exit 1
+          fi
+          echo "✓ website/ 自检通过"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

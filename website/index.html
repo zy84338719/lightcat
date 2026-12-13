@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2357aeff'/%3E%3Cstop offset='1' stop-color='%237c8fff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url%28%23g%29'/%3E%3Cline x1='21' y1='33' x2='15' y2='17' stroke='white' stroke-width='4.5' stroke-linecap='round'/%3E%3Cline x1='43' y1='33' x2='49' y2='17' stroke='white' stroke-width='4.5' stroke-linecap='round'/%3E%3Crect x='12' y='33' width='40' height='15' rx='5' fill='white'/%3E%3Ccircle cx='20' cy='40.5' r='2' fill='%233f6fe0'/%3E%3Ccircle cx='27' cy='40.5' r='2' fill='%233f6fe0'/%3E%3Crect x='33' y='38.8' width='13' height='3.4' rx='1.7' fill='%233f6fe0' opacity='.55'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="dark light">
+<title>LightCat 光猫管家</title>
+<link rel="stylesheet" href="style.css">
+<script>
+  // 在样式生效之前把主题定下来，避免刷新时先闪一下暗色
+  (function () {
+    try {
+      var t = localStorage.getItem("theme");
+      if (t !== "light" && t !== "dark") {
+        t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches)
+          ? "light" : "dark";
+      }
+      document.documentElement.setAttribute("data-theme", t);
+    } catch (e) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+  })();
+</script>
+<style>
+  a.card { text-decoration: none; color: inherit; display: block; }
+  a.card:hover { text-decoration: none; color: inherit; }
+  a.card .n { font-size: 17px; line-height: 1.35; }
+  a.card .l { margin-top: 8px; line-height: 1.7; letter-spacing: 0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><a href="index.html">LightCat 光猫管家<span class="ver" title="当前版本">v1.8.0</span></a></h1>
+  <nav class="nav">
+    <a class="ghost" href="overview.html"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>设备列表</a>
+    <a class="ghost" href="overview.html#inventory"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>清单</a>
+    <a class="ghost" href="device.html#alerts"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>告警</a>
+    <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>预设</a>
+    <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>固件</a>
+    <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>设置</a>
+  </nav>
+  <div class="spacer"></div>
+  <a class="ghost" href="device.html">设备详情</a>
+  <a class="ghost" href="redial.html">重拨管家</a>
+  <a class="ghost" href="openwrt.html">安装向导</a>
+  <button id="theme-toggle" class="ghost" type="button" title="切换日间 / 夜间模式">主题</button>
+  <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>帮助</a>
+  <a class="ghost" href="#" title="演示站暂不支持切换语言">EN</a>
+</header>
+
+<main>
+  <div class="notice">演示数据，来自 CPE 模拟器，不含真实设备信息。</div>
+
+  <h2><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>LightCat 光猫管家</h2>
+  <p style="max-width:820px;line-height:1.85">
+    LightCat 是一个开源的 TR-069 光猫管家：自建 ACS 接收光猫 Inform，集中采集参数、
+    监控收光 / 发光与无线终端，支持告警、预设自动下发、固件升级，以及「重拨换 IP」解除
+    运营商按 IP 的 UDP QoS 限速。面板采用 Go 服务端渲染，零构建链、零外部依赖。
+  </p>
+  <p style="max-width:820px;line-height:1.85">
+    本页是 <b>GitHub Pages 演示站</b>：下面的 UI 测试页用模拟数据还原了真实面板的外观与区块，
+    可离线双击打开；安装向导页介绍 OpenWrt 路由器上的重拨管家 CLI 打包与安装。
+  </p>
+
+  <div class="cards">
+    <a class="card" href="overview.html">
+      <span class="card-ico"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>
+      <div class="n">面板概览 · UI 测试</div>
+      <div class="l">设备列表、收光最弱、无线概况等概览页区块，mock 数据。</div>
+    </a>
+    <a class="card" href="device.html">
+      <span class="card-ico"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+      <div class="n">设备详情 · UI 测试</div>
+      <div class="l">重拨换 IP、WAN 连接、基本信息、光功率趋势等详情页区块。</div>
+    </a>
+    <a class="card" href="redial.html">
+      <span class="card-ico"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+      <div class="n">重拨管家 · UI 测试</div>
+      <div class="l">状态卡片、执行日志、四块配置、QoS 看板与触发历史、Ntfy 推送、CLI 速查。</div>
+    </a>
+    <a class="card" href="openwrt.html">
+      <span class="card-ico"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
+      <div class="n">OpenWrt 安装向导</div>
+      <div class="l">路由器上的重拨管家 CLI：.ipk / .apk 双格式打包、架构对照与启用步骤。</div>
+    </a>
+    <a class="card" href="https://github.com/zy84338719/lightcat">
+      <span class="card-ico"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></span>
+      <div class="n">GitHub 仓库</div>
+      <div class="l">源码、Releases 与完整文档（含 OpenWrt 打包工程）。</div>
+    </a>
+  </div>
+
+  <h2><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>关于演示站</h2>
+  <div class="kvs">
+    <div class="row"><div class="k">数据来源</div><div class="v">CPE 模拟器 mock 数据，不含真实设备信息</div></div>
+    <div class="row"><div class="k">页面性质</div><div class="v">纯静态 HTML，可离线双击打开，无构建步骤、无 CDN</div></div>
+    <div class="row"><div class="k">主题切换</div><div class="v mono">localStorage["theme"] → data-theme</div></div>
+    <div class="row"><div class="k">版本徽标</div><div class="v mono">v1.8.0</div></div>
+  </div>
+
+  <p class="hint" style="margin-top:22px">演示数据，来自 CPE 模拟器，不含真实设备信息。</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2357aeff'/%3E%3Cstop offset='1' stop-color='%237c8fff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url%28%23g%29'/%3E%3Cline x1='21' y1='33' x2='15' y2='17' stroke='white' stroke-width='4.5' stroke-linecap='round'/%3E%3Cline x1='43' y1='33' x2='49' y2='17' stroke='white' stroke-width='4.5' stroke-linecap='round'/%3E%3Crect x='12' y='33' width='40' height='15' rx='5' fill='white'/%3E%3Ccircle cx='20' cy='40.5' r='2' fill='%233f6fe0'/%3E%3Ccircle cx='27' cy='40.5' r='2' fill='%233f6fe0'/%3E%3Crect x='33' y='38.8' width='13' height='3.4' rx='1.7' fill='%233f6fe0' opacity='.55'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="dark light">
+<title>书房光猫 · LightCat 光猫管家</title>
+<link rel="stylesheet" href="style.css">
+<script>
+  // 在样式生效之前把主题定下来，避免刷新时先闪一下暗色
+  (function () {
+    try {
+      var t = localStorage.getItem("theme");
+      if (t !== "light" && t !== "dark") {
+        t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches)
+          ? "light" : "dark";
+      }
+      document.documentElement.setAttribute("data-theme", t);
+    } catch (e) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+  })();
+</script>
+</head>
+<body>
+<header class="top">
+  <h1><a href="index.html">LightCat 光猫管家<span class="ver" title="当前版本">v1.8.0</span></a></h1>
+  <nav class="nav">
+    <a class="ghost active" href="overview.html"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>设备列表</a>
+    <a class="ghost" href="overview.html#inventory"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>清单</a>
+    <a class="ghost" href="device.html#alerts"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>告警（3）</a>
+    <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>预设</a>
+    <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>固件</a>
+    <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>设置</a>
+  </nav>
+  <div class="spacer"></div>
+  <a class="ghost active" href="device.html">设备详情</a>
+  <a class="ghost" href="redial.html">重拨管家</a>
+  <a class="ghost" href="openwrt.html">安装向导</a>
+  <button class="ghost" type="button" title="演示页：自动刷新不可用">自动刷新 5s：关</button>
+  <button id="theme-toggle" class="ghost" type="button" title="切换日间 / 夜间模式">主题</button>
+  <a class="ghost" href="#"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>帮助</a>
+  <a class="ghost" href="#" title="演示站暂不支持切换语言">EN</a>
+</header>
+
+<main data-subnav>
+  <div class="crumb"><a href="overview.html">设备列表</a> / 书房光猫</div>
+  <div class="notice">演示数据，来自 CPE 模拟器，不含真实设备信息。</div>
+
+  <div class="devcards">
+    <div class="card">
+      <div class="l">状态</div>
+      <div><span class="badge on">在线</span></div>
+    </div>
+    <div class="card"><div class="n">387</div><div class="l">已采集参数</div></div>
+    <div class="card"><div class="n">2</div><div class="l">待办任务</div></div>
+  </div>
+
+  <div class="actionbar">
+    <span class="actionbar-l"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>操作</span>
+    <button type="submit">重新获取设备信息</button>
+    <button type="submit" class="ghost" title="让设备立刻回连一次，不用等下次上报">立即唤醒设备</button>
+    <span class="spacer"></span>
+    <button type="submit" class="danger">重启设备</button>
+    <button type="submit" class="danger">删除设备</button>
+  </div>
+  <div class="hint" style="margin:-8px 0 4px">
+    任务在设备下次上报时下发（离线时会排队等待）。
+  </div>
+
+  <h2 id="redial"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>重拨换 IP</h2>
+  <div class="hint">
+    通过光猫 Web 后台把拨号方式在 Manual / AlwaysOn 之间切一圈，强制重新拨号拿新公网 IP。
+    用来解除运营商绑定在当前 IP 上的 UDP QoS 限速。约 20 秒完成，结束会自动退出登录释放单用户会话锁。
+  </div>
+
+  <div class="tablewrap" style="margin-bottom:10px">
+    <table>
+      <thead>
+        <tr>
+          <th>当前公网 IP</th>
+          <th>连接状态</th>
+          <th>拨号模式</th>
+          <th>目标 WAN</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono" id="redial-ip">1.2.3.4</td>
+          <td id="redial-conn"><span class="badge on">已连接</span></td>
+          <td id="redial-trigger">AlwaysOn</td>
+          <td class="mono" id="redial-wan">2_INTERNET_R_VID_3961</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="actionbar">
+    <button type="submit">立即重拨换 IP</button>
+    <button type="submit" class="ghost">刷新状态</button>
+    <button type="submit" class="ghost">清空日志</button>
+    <span class="hint">冷却中，剩余 42 秒（QoS 监测避让）</span>
+    <a class="ghost" href="redial.html" style="margin-left:8px">定时 / 监测 / 通知配置 →</a>
+  </div>
+  <pre id="redial-log" class="mono" style="max-height:280px;overflow:auto;background:#0f1419;color:#c9d1d9;padding:12px;border-radius:8px;font-size:12px">[2026-02-10 09:02:11] 登录光猫 Web 后台…成功（会话 1/1）
+[2026-02-10 09:02:12] 目标 WAN：2_INTERNET_R_VID_3961
+[2026-02-10 09:02:12] 当前公网 IP：203.0.113.27，连接状态：已连接
+[2026-02-10 09:02:13] 拨号模式 AlwaysOn → Manual，等待重新拨号…
+[2026-02-10 09:02:28] 连接断开，等待获取新 IP…
+[2026-02-10 09:02:33] 新公网 IP：1.2.3.4
+[2026-02-10 09:02:33] 拨号模式 Manual → AlwaysOn
+[2026-02-10 09:02:34] 重拨完成，耗时 23 秒；已退出登录，释放会话锁</pre>
+
+  <h2 id="alerts"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>最近告警</h2>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>时间</th><th>类型</th><th>内容</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="mono nowrap">2026-02-10 08:47:12</td>
+        <td><span class="badge probing">收光过低</span></td>
+        <td>收光 -27.41 dBm，低于阈值 -27.00 dBm，持续 5 分钟</td>
+      </tr>
+      <tr>
+        <td class="mono nowrap">2026-02-09 23:15:04</td>
+        <td><span class="badge probing">过温</span></td>
+        <td>光模块温度 72.4 ℃，高于阈值 70.0 ℃</td>
+      </tr>
+      <tr>
+        <td class="mono nowrap">2026-02-09 14:02:38</td>
+        <td><span class="badge failed">离线</span></td>
+        <td>超过 150 秒未上报，已主动探测 3 次无响应</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="hint" style="margin-top:-4px"><a href="#">查看全部告警</a></div>
+
+  <h2><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>WAN 连接</h2>
+  <div class="hint" style="margin-bottom:10px">
+    共 2 条连接，已连接 1 条。
+  </div>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>连接</th><th>状态</th><th>IP / 掩码</th><th>网关</th><th>MAC</th>
+          <th>寻址 / NAT</th><th>业务</th><th>VLAN</th><th>时长</th><th>采集</th><th></th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="mono">2_INTERNET_R_VID_3961</span> <span class="hint">PPPoE 路由</span></td>
+        <td><span class="badge on">Connected</span></td>
+        <td class="mono nowrap">1.2.3.4 / 255.255.255.255</td>
+        <td class="mono">10.64.0.1</td>
+        <td class="mono nowrap">48:57:54:12:34:56</td>
+        <td>PPPoE <span class="hint">NAT</span></td>
+        <td>INTERNET</td>
+        <td class="mono nowrap">3961</td>
+        <td class="mono nowrap">3d 04:12:37</td>
+        <td class="mono nowrap hint">09:15</td>
+        <td></td>
+      </tr>
+      <tr>
+        <td><span class="mono">1_TR069_R_VID_4000</span> <span class="hint">IP 路由</span></td>
+        <td><span class="badge off">Disconnected</span></td>
+        <td class="mono nowrap">-</td>
+        <td class="mono">-</td>
+        <td class="mono nowrap">48:57:54:12:34:57</td>
+        <td>DHCP <span class="hint">NAT</span></td>
+        <td>TR069</td>
+        <td class="mono nowrap">4000</td>
+        <td class="mono nowrap">-</td>
+        <td class="mono nowrap hint">09:15</td>
+        <td></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>基本信息</h2>
+  <div class="kvs">
+    <div class="row"><div class="k">型号</div><div class="v mono">V271-20</div></div>
+    <div class="row"><div class="k">序列号</div><div class="v mono">48575443F0E1D2C3</div></div>
+    <div class="row"><div class="k">软件版本</div><div class="v mono">V5R023C10S326</div></div>
+    <div class="row"><div class="k">硬件版本</div><div class="v mono">19A.WO1T7.200</div></div>
+    <div class="row"><div class="k">Spec 版本</div><div class="v mono">Root=2.0(XFSC),X=76.12.14</div></div>
+    <div class="row"><div class="k">厂商</div><div class="v mono">Huawei</div></div>
+    <div class="row"><div class="k">OUI</div><div class="v mono">485754</div></div>
+    <div class="row"><div class="k">收光</div><div class="v mono">-21.35 dBm</div></div>
+    <div class="row"><div class="k">发光</div><div class="v mono">2.10 dBm</div></div>
+    <div class="row"><div class="k">光模块温度</div><div class="v mono">48.2 ℃</div></div>
+    <div class="row"><div class="k">电压</div><div class="v mono">3.31 V</div></div>
+    <div class="row"><div class="k">偏流</div><div class="v mono">12.4 mA</div></div>
+  </div>
+
+  <h2><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>以太网口</h2>
+  <div class="hint" style="margin-bottom:8px">
+    共 2 个口，已连接 1 个。
+  </div>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>端口</th><th>状态</th><th>速率</th><th>双工</th><th>MAC</th>
+          <th>收发流量</th><th>采集</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="mono">LAN1</td>
+        <td><span class="badge on">Up</span></td>
+        <td class="mono">1000M</td>
+        <td>全双工</td>
+        <td class="mono">48:57:54:12:34:56</td>
+        <td class="mono">↑ 1.24 GB ↓ 8.73 GB</td>
+        <td class="mono hint">09:15</td>
+      </tr>
+      <tr>
+        <td class="mono">LAN2</td>
+        <td><span class="badge off">Down</span></td>
+        <td class="mono"><span class="hint">-</span></td>
+        <td><span class="hint">-</span></td>
+        <td class="mono">48:57:54:12:34:57</td>
+        <td class="mono"><span class="hint">-</span></td>
+        <td class="mono hint">09:15</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>光功率趋势</h2>
+  <div class="charts">
+    <div class="chartbox">
+      <div class="chart-title">收光 <span class="hint">dBm</span></div>
+      <svg class="spark spark-rx" viewBox="0 0 600 120" preserveAspectRatio="none"
+           role="img" aria-label="收光功率趋势"><polyline points="0,52 30,48 60,55 90,50 120,46 150,58 180,54 210,49 240,61 270,57 300,50 330,53 360,47 390,56 420,52 450,49 480,58 510,54 540,51 570,56 600,53"/></svg>
+    </div>
+    <div class="chartbox">
+      <div class="chart-title">发光 <span class="hint">dBm</span></div>
+      <svg class="spark" viewBox="0 0 600 120" preserveAspectRatio="none"
+           role="img" aria-label="发光功率趋势"><polyline points="0,60 30,58 60,62 90,57 120,59 150,55 180,61 210,58 240,54 270,60 300,56 330,59 360,53 390,57 420,61 450,55 480,58 510,52 540,56 570,54 600,57"/></svg>
+    </div>
+    <div class="chartbox">
+      <div class="chart-title">光模块温度 <span class="hint">℃</span></div>
+      <svg class="spark spark-temp" viewBox="0 0 600 120" preserveAspectRatio="none"
+           role="img" aria-label="光模块温度趋势"><polyline points="0,70 30,68 60,65 90,63 120,60 150,58 180,55 210,52 240,50 270,48 300,45 330,44 360,42 390,40 420,38 450,36 480,35 510,33 540,31 570,30 600,28"/></svg>
+    </div>
+  </div>
+  <div class="hint">最近 30 次采集 ·
+    <a href="#" title="演示站不提供导出">导出历史 CSV</a></div>
+
+  <p class="hint" style="margin-top:22px">演示数据，来自 CPE 模拟器，不含真实设备信息。</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
