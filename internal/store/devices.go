@@ -12,7 +12,7 @@ import (
 
 // Device 是纳管的一台 CPE。
 type Device struct {
-	ID               int64
+	ID int64
 	// Seq 是纳管序号（谁先接入谁在前）。只用于列表排序，不在界面上显示。
 	Seq              int64
 	OUI              string

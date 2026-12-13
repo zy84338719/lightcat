@@ -175,7 +175,7 @@ func TestManagerRun(t *testing.T) {
 
 	al := &fakeAlerts{}
 	m := New(Options{
-		Store:  st,
+		Store: st,
 		Dial: func(base, user, pass string) (RedialClient, error) {
 			return &fakeClient{res: ontweb.RedialResult{
 				Success: true, OldIP: "1.1.1.1", NewIP: "2.2.2.2", WANName: "x",

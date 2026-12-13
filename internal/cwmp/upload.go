@@ -81,10 +81,10 @@ func (s *Server) EnqueueConfigBackup(deviceID int64, urlBase, filesDir string) (
 		SaveAs:     "config-" + time.Now().Format("20060102-150405"),
 	})
 	id, err := s.store.EnqueueTask(&store.Task{
-		DeviceID:    deviceID,
-		Kind:        TaskUpload,
-		Payload:     string(payload),
-		CommandKey:  key,
+		DeviceID:   deviceID,
+		Kind:       TaskUpload,
+		Payload:    string(payload),
+		CommandKey: key,
 	})
 	if err != nil {
 		return 0, err

@@ -251,10 +251,10 @@ type Manager struct {
 	alerts AlertSink
 	ntfy   *NtfySender
 
-	mu      sync.Mutex
-	running map[string]bool // deviceID key → 是否在跑
-	cooldownUntil time.Time // QoS 探测避让
-	logs    *LogBuffer
+	mu            sync.Mutex
+	running       map[string]bool // deviceID key → 是否在跑
+	cooldownUntil time.Time       // QoS 探测避让
+	logs          *LogBuffer
 
 	// lastCronFire 记录每个 cron 表达式上次触发的分钟，防同分钟重复跑。
 	lastCronFire map[string]string
@@ -303,15 +303,15 @@ func New(opt Options) *Manager {
 		opt.LogSize = 500
 	}
 	m := &Manager{
-		st:            opt.Store,
-		log:           opt.Log,
-		dial:          opt.Dial,
-		creds:         opt.Creds,
-		alerts:        opt.Alerts,
-		ntfy:          NewNtfySender(opt.Log),
-		running:       map[string]bool{},
-		logs:          NewLogBuffer(opt.LogSize),
-		lastCronFire:  map[string]string{},
+		st:           opt.Store,
+		log:          opt.Log,
+		dial:         opt.Dial,
+		creds:        opt.Creds,
+		alerts:       opt.Alerts,
+		ntfy:         NewNtfySender(opt.Log),
+		running:      map[string]bool{},
+		logs:         NewLogBuffer(opt.LogSize),
+		lastCronFire: map[string]string{},
 	}
 	m.cfgTTL = 5 * time.Second
 	m.loadQoSLog()
@@ -350,15 +350,15 @@ func (m *Manager) setCooldown(sec int) {
 
 // Request 是一次重拨请求。
 type Request struct {
-	DeviceID   int64
-	Serial     string
-	Model      string
+	DeviceID int64
+	Serial   string
+	Model    string
 	// Base/User/Pass 是光猫 Web 地址与普通账号；空则回落 Manager.Creds。
 	Base, User, Pass string
-	WANName    string
-	PauseSec   int
-	Source     TriggerSource
-	ExtraInfo  string
+	WANName          string
+	PauseSec         int
+	Source           TriggerSource
+	ExtraInfo        string
 	// SkipNotify 测试用：跳过 Ntfy。
 	SkipNotify bool
 }
@@ -501,11 +501,11 @@ func (m *Manager) maybeNtfy(cfg Config, src TriggerSource, res ontweb.RedialResu
 		return
 	}
 	n := NtfyEvent{
-		Server:   cfg.NtfyServer,
-		Topic:    cfg.NtfyTopic,
-		Token:    cfg.NtfyToken,
-		Source:   src,
-		Result:   res,
+		Server:    cfg.NtfyServer,
+		Topic:     cfg.NtfyTopic,
+		Token:     cfg.NtfyToken,
+		Source:    src,
+		Result:    res,
 		SettleSec: DefaultNtfySettleSec,
 	}
 	// 异步发，不阻塞调用方（网络刚换 IP 可能慢）
@@ -529,14 +529,14 @@ type ProbeResult struct {
 
 // ProbeRound 一轮全部目标的探测结果。
 type ProbeRound struct {
-	AllFailed    bool
-	AnyOK        bool
-	Working      string
-	Results      []ProbeResult
-	At           time.Time
-	Consecutive  int
-	Threshold    int
-	StatusNote   string
+	AllFailed   bool
+	AnyOK       bool
+	Working     string
+	Results     []ProbeResult
+	At          time.Time
+	Consecutive int
+	Threshold   int
+	StatusNote  string
 }
 
 // ProbeOne 探测单个 host:port（DNS/STUN/NTP/裸 UDP）。
@@ -584,7 +584,7 @@ func ProbeOne(target string, timeout time.Duration) ProbeResult {
 	default:
 		proto = fmt.Sprintf("UDP-%d", port)
 		req = []byte("PING\n")
-		check = func(resp []byte) bool { return len(resp) > 0}
+		check = func(resp []byte) bool { return len(resp) > 0 }
 	}
 
 	start := time.Now()
@@ -889,12 +889,12 @@ func (s *NtfySender) post(server, topic, token, title, body string, priority int
 		server, topic, url.QueryEscape(title), priority, url.QueryEscape(strings.Join(tags, ",")))
 	// oekit retry：指数退避 + 比例抖动（固定抖动在高档占比趋零，打散不了风暴）
 	return retry.Do(context.Background(), retry.Config{
-		Attempts:     2,
-		Delay:        3 * time.Second,
-		MaxDelay:     10 * time.Second,
-		Exponential:  true,
-		JitterRatio:  0.3,
-		Retryable:    func(err error) bool { return err != nil },
+		Attempts:    2,
+		Delay:       3 * time.Second,
+		MaxDelay:    10 * time.Second,
+		Exponential: true,
+		JitterRatio: 0.3,
+		Retryable:   func(err error) bool { return err != nil },
 	}, func(attempt int) error {
 		req, err := http.NewRequest(http.MethodPost, u, strings.NewReader(body))
 		if err != nil {
@@ -1013,10 +1013,10 @@ func boolLine(ok bool, yes, no string) string {
 
 // LogBuffer 是每台设备的重拨日志环 + 最近一轮 QoS 看板。
 type LogBuffer struct {
-	mu   sync.Mutex
-	size int
-	dev  map[string][]string
-	qos  ProbeRound
+	mu    sync.Mutex
+	size  int
+	dev   map[string][]string
+	qos   ProbeRound
 	qosAt time.Time
 }
 

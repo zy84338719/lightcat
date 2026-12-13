@@ -98,11 +98,11 @@ func printableASCII(b []byte, minRun int) string {
 
 // FamilyInfo 是 Web 指纹探测结果（借鉴 ontkit probe 的「先识别家族」思路）。
 type FamilyInfo struct {
-	Family   string // huawei-ssmp / zte-gch / fiberhome / unknown
-	Server   string
-	Title    string
-	HasCU    bool // 有没有 /cu.html（联通定制管理员入口）
-	Hint     string
+	Family string // huawei-ssmp / zte-gch / fiberhome / unknown
+	Server string
+	Title  string
+	HasCU  bool // 有没有 /cu.html（联通定制管理员入口）
+	Hint   string
 }
 
 // ProbeFamily 探测 Web 管理页固件家族（只读首页 / Server 头，不开任何后门）。

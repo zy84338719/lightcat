@@ -21,11 +21,11 @@ import (
 
 // 默认 PID 路径（可被 -pid-dir 覆盖）。
 const (
-	DefaultPIDDir           = "/var/run/lightcat"
-	RedialPIDFile           = "redial.pid"
-	WatchdogPIDFile         = "watchdog.pid"
-	daemonEnvKey            = "LIGHTCAT_REDIAL_DAEMON"
-	watchdogDaemonEnvKey    = "LIGHTCAT_WATCHDOG_DAEMON"
+	DefaultPIDDir        = "/var/run/lightcat"
+	RedialPIDFile        = "redial.pid"
+	WatchdogPIDFile      = "watchdog.pid"
+	daemonEnvKey         = "LIGHTCAT_REDIAL_DAEMON"
+	watchdogDaemonEnvKey = "LIGHTCAT_WATCHDOG_DAEMON"
 )
 
 // PIDDir 返回 PID 目录（不存在则用临时目录，保证无 root 也能测）。

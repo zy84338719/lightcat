@@ -129,8 +129,8 @@ type rebootPayload struct {
 // addObjectPayload 是 AddObject 任务的载荷。Wan 非空表示这是「新建 WAN」链路的一步，
 // 建完实例后要接着 continueWanAdd。
 type addObjectPayload struct {
-	ObjectName string       `json:"object_name"`
-	Wan        *wanAddPlan  `json:"wan,omitempty"`
+	ObjectName string      `json:"object_name"`
+	Wan        *wanAddPlan `json:"wan,omitempty"`
 }
 
 // deleteObjectPayload 是 DeleteObject 任务的载荷。
@@ -140,9 +140,9 @@ type deleteObjectPayload struct {
 
 // wanAddPlan 描述「新建 WAN」链路的当前步骤（吸收自上游 go-acs）。
 type wanAddPlan struct {
-	Kind   string      `json:"kind"` // IP / PPP
-	Step   int         `json:"step"` // 1 = 建 WANConnectionDevice；2 = 建连接对象后下发参数
-	CD     int         `json:"cd"`   // WANConnectionDevice 实例号（step 2 时有效）
+	Kind   string       `json:"kind"` // IP / PPP
+	Step   int          `json:"step"` // 1 = 建 WANConnectionDevice；2 = 建连接对象后下发参数
+	CD     int          `json:"cd"`   // WANConnectionDevice 实例号（step 2 时有效）
 	Values []ParamValue `json:"values"`
 }
 
@@ -282,8 +282,8 @@ type Server struct {
 	sweeping bool
 
 	// wakeMu / wakeAt 是任务派发的唤醒冷却账本（见 dispatch.go）。
-	wakeMu      sync.Mutex
-	wakeAt      map[int64]time.Time
+	wakeMu       sync.Mutex
+	wakeAt       map[int64]time.Time
 	wakeCooldown time.Duration
 	wakeIdle     time.Duration
 }
@@ -372,9 +372,9 @@ func (s *Server) StartJanitor(ctx context.Context) {
 			// IntervalAfterCompletion：派发一轮可能要唤醒很多设备，
 			// 「本轮结束再计时」避免 tick 叠上来把设备叫个不停。
 			loop.Run(ctx, loop.Config{
-				Interval:      s.cfg.TaskWakeInterval,
-				IntervalMode:  loop.IntervalAfterCompletion,
-				Name:          "task-dispatch",
+				Interval:     s.cfg.TaskWakeInterval,
+				IntervalMode: loop.IntervalAfterCompletion,
+				Name:         "task-dispatch",
 			}, func(ctx context.Context) {
 				s.DispatchPendingTasks(ctx)
 			})
@@ -386,9 +386,9 @@ func (s *Server) StartJanitor(ctx context.Context) {
 		// IntervalAfterCompletion：离线探测有并发闸，一轮可能跑很久；
 		// 固定节奏会把下一轮 tick 堆上来。完成后再计时更稳。
 		loop.Run(ctx, loop.Config{
-			Interval:      s.cfg.OfflineCheckInterval,
-			IntervalMode:  loop.IntervalAfterCompletion,
-			Name:          "offline-sweep",
+			Interval:     s.cfg.OfflineCheckInterval,
+			IntervalMode: loop.IntervalAfterCompletion,
+			Name:         "offline-sweep",
 		}, func(ctx context.Context) {
 			// 在线状态：按设备自己上报的周期判定，超期先主动探测几次，
 			// 还是没回音才标离线（规则与边界见 offline.go）

@@ -37,11 +37,11 @@ func sqlFloat(v float64) sql.NullFloat64 { return sql.NullFloat64{Float64: v, Va
 
 // 告警类型（alerts.kind 的取值，面板按它翻译标签）。
 const (
-	KindRxLow     = "rx_low"     // 收光功率低于阈值（光路劣化：弯折、脏污、局端问题…）
-	KindTempHigh  = "temp_high"  // 光模块温度高于阈值
-	KindOpticDown = "optic_down" // 光口状态不是 Up（LOS 等，仅 Web 通道上报状态）
-	KindOffline   = "offline"    // 设备判定离线（探测多次无响应）
-	KindRedialOK  = "redial_ok"  // 重拨换 IP 成功
+	KindRxLow      = "rx_low"      // 收光功率低于阈值（光路劣化：弯折、脏污、局端问题…）
+	KindTempHigh   = "temp_high"   // 光模块温度高于阈值
+	KindOpticDown  = "optic_down"  // 光口状态不是 Up（LOS 等，仅 Web 通道上报状态）
+	KindOffline    = "offline"     // 设备判定离线（探测多次无响应）
+	KindRedialOK   = "redial_ok"   // 重拨换 IP 成功
 	KindRedialFail = "redial_fail" // 重拨换 IP 失败
 )
 
@@ -246,7 +246,7 @@ const (
 	webhookAttempts    = 3 // 总尝试次数（含首次）：首次 + 2 次重试
 	webhookBaseDelay   = 2 * time.Second
 	webhookMaxDelay    = 8 * time.Second
-	webhookJitterRatio = 0.25 // 比例抖动：指数退避下固定 Jitter 在高档占比趋零（oekit retry 新特性）
+	webhookJitterRatio = 0.25             // 比例抖动：指数退避下固定 Jitter 在高档占比趋零（oekit retry 新特性）
 	webhookTotalBudget = 30 * time.Second // 单条告警推送的总时长上限
 )
 

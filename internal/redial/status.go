@@ -14,16 +14,16 @@ import (
 // 快速刷新时反复挤占光猫单用户会话。
 type Status struct {
 	// Enabled 为 false 时其余字段仅作占位（对齐参考实现的「未启用」口径）。
-	Enabled   bool   `json:"enabled"`
-	Status    string `json:"status"`  // 已连接 / 连接中 / 已断开 / 登录失败 …
-	RawStatus string `json:"raw_status,omitempty"`
-	IP        string `json:"ip"`
-	Trigger   string `json:"trigger"` // 自动拨号 / 手动拨号 …
+	Enabled    bool   `json:"enabled"`
+	Status     string `json:"status"` // 已连接 / 连接中 / 已断开 / 登录失败 …
+	RawStatus  string `json:"raw_status,omitempty"`
+	IP         string `json:"ip"`
+	Trigger    string `json:"trigger"` // 自动拨号 / 手动拨号 …
 	RawTrigger string `json:"raw_trigger,omitempty"`
-	WAN       string `json:"wan"`
-	Domain    string `json:"domain,omitempty"`
-	Running   bool   `json:"running"`
-	Cooldown  int    `json:"cooldown,omitempty"`
+	WAN        string `json:"wan"`
+	Domain     string `json:"domain,omitempty"`
+	Running    bool   `json:"running"`
+	Cooldown   int    `json:"cooldown,omitempty"`
 	// CachedAt 便于前端显示「x 秒前」；0 = 刚查的或失败。
 	CachedAt time.Time `json:"cached_at,omitempty"`
 	Error    string    `json:"error,omitempty"`

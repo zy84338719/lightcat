@@ -25,7 +25,7 @@ import (
 //
 //	0 domain, 3 ConnectionTrigger, 5 ConnectionStatus, 8 Name, 14 IPAddress
 type WanConn struct {
-	Domain string // 参数域，如 InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.
+	Domain  string // 参数域，如 InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.
 	Trigger string // AlwaysOn / Manual / OnDemand …
 	Status  string // Connected / Connecting / Disconnected …
 	Name    string // 2_INTERNET_R_VID_3961 之类
@@ -42,7 +42,7 @@ const (
 var (
 	wanPPPRe = regexp.MustCompile(`new\s+WanPPP\((.*?)\)`)
 	// wanASP 页里的页面操作 token（input name=onttoken / id=hwonttoken）
-	ontTokenAltRe = regexp.MustCompile(`(?i)(?:id|name)=["']?(?:hwonttoken|onttoken)["']?[^>]*value=["']?([0-9a-fA-F]+)`)
+	ontTokenAltRe  = regexp.MustCompile(`(?i)(?:id|name)=["']?(?:hwonttoken|onttoken)["']?[^>]*value=["']?([0-9a-fA-F]+)`)
 	ontTokenAltRe2 = regexp.MustCompile(`(?i)<input[^>]*name=["']?onttoken["']?[^>]*value=["']?([0-9a-fA-F]+)`)
 	randTokenRe    = regexp.MustCompile(`[0-9a-fA-F]{16,}`)
 )
@@ -274,12 +274,12 @@ type RedialLogFn func(step string)
 
 // RedialResult 是一次重拨的结果。
 type RedialResult struct {
-	Success   bool
-	OldIP     string
-	NewIP     string
-	WANName   string
-	Domain    string
-	Elapsed   time.Duration
+	Success    bool
+	OldIP      string
+	NewIP      string
+	WANName    string
+	Domain     string
+	Elapsed    time.Duration
 	FailReason string
 	// Recovered 表示中途失败但紧急回滚成功（光猫没卡在 Manual）。
 	Recovered bool

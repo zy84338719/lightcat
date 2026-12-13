@@ -225,12 +225,12 @@ func (s *Server) handleUpgrade(w http.ResponseWriter, r *http.Request) {
 
 // updateCheckResult 是检查更新结果。
 type updateCheckResult struct {
-	Current     string `json:"current"`
-	Latest      string `json:"latest,omitempty"`
-	HasUpdate   bool   `json:"has_update"`
-	ReleaseURL  string `json:"release_url,omitempty"`
-	Message     string `json:"message"`
-	CheckedAt   string `json:"checked_at"`
+	Current    string `json:"current"`
+	Latest     string `json:"latest,omitempty"`
+	HasUpdate  bool   `json:"has_update"`
+	ReleaseURL string `json:"release_url,omitempty"`
+	Message    string `json:"message"`
+	CheckedAt  string `json:"checked_at"`
 }
 
 // checkLightcatUpdate 查 GitHub 最新 release（失败如实报错，不装作有/无更新）。

@@ -745,58 +745,48 @@ func init() {
 func init() {
 	Register(map[string]string{
 		// ---- 设备页 ----
-		"重拨换 IP": "Redial (change IP)",
+		"重拨换 IP":   "Redial (change IP)",
 		"立即重拨换 IP": "Redial now",
-		"重拨中…": "Redialing…",
-		"正在重拨中…": "A redial is already running…",
-		"确定要立即重拨换 IP 吗？当前公网 IP 会断开约 20 秒，期间网络短暂中断。":
-			"Redial now? The current public IP drops for about 20 seconds.",
-		"通过光猫 Web 后台把拨号方式在 Manual / AlwaysOn 之间切一圈，强制重新拨号拿新公网 IP。用来解除运营商绑定在当前 IP 上的 UDP QoS 限速。约 20 秒完成，结束会自动退出登录释放单用户会话锁。":
-			"Toggles the modem WAN dial mode Manual/AlwaysOn to force a redial and obtain a new public IP — this lifts ISP UDP QoS bound to the old IP. Takes about 20s; the web session is logged out afterwards to release the single-user lock.",
-		"（尚未触发重拨；点上方按钮后这里会实时刷新执行日志）":
-			"(No redial yet; click the button above and the log streams here.)",
-		"冷却中，剩余 %d 秒（QoS 监测避让）": "Cooldown: %d s left (QoS monitor is standing down)",
+		"重拨中…":     "Redialing…",
+		"正在重拨中…":   "A redial is already running…",
+		"确定要立即重拨换 IP 吗？当前公网 IP 会断开约 20 秒，期间网络短暂中断。": "Redial now? The current public IP drops for about 20 seconds.",
+		"通过光猫 Web 后台把拨号方式在 Manual / AlwaysOn 之间切一圈，强制重新拨号拿新公网 IP。用来解除运营商绑定在当前 IP 上的 UDP QoS 限速。约 20 秒完成，结束会自动退出登录释放单用户会话锁。": "Toggles the modem WAN dial mode Manual/AlwaysOn to force a redial and obtain a new public IP — this lifts ISP UDP QoS bound to the old IP. Takes about 20s; the web session is logged out afterwards to release the single-user lock.",
+		"（尚未触发重拨；点上方按钮后这里会实时刷新执行日志）": "(No redial yet; click the button above and the log streams here.)",
+		"冷却中，剩余 %d 秒（QoS 监测避让）":      "Cooldown: %d s left (QoS monitor is standing down)",
 		"WAN 名称子串": "WAN name substring",
-		"该设备经 Web 适配通道接入：信息、光功率、终端都来自光猫 Web 界面；重启 / 唤醒 / 改配置需要设备配合的操作要等真 TR-069 接入后才可用。重拨换 IP 走 Web 写通道，这里可以直接用。":
-			"This device is enrolled via the Web adapter: info, optical power and clients come from the modem web UI. Reboot/wake/config need real TR-069. Redial uses the web write path and works right here.",
+		"该设备经 Web 适配通道接入：信息、光功率、终端都来自光猫 Web 界面；重启 / 唤醒 / 改配置需要设备配合的操作要等真 TR-069 接入后才可用。重拨换 IP 走 Web 写通道，这里可以直接用。": "This device is enrolled via the Web adapter: info, optical power and clients come from the modem web UI. Reboot/wake/config need real TR-069. Redial uses the web write path and works right here.",
 
 		// ---- 设置页 ----
 		"重拨管家（换公网 IP）": "Redial manager (change public IP)",
-		"通过光猫 Web 后台切拨号方式重新拨号，换掉被运营商 UDP QoS 绑定的公网 IP。手动重拨在设备详情页；这里配置定时、UDP 监测与 Ntfy 通知。":
-			"Force a modem redial via its web UI to replace the public IP an ISP UDP QoS policy is bound to. Manual redial lives on the device page; configure schedule, UDP monitoring and Ntfy here.",
-		"启用重拨功能": "Enable redial",
-		"开启": "On",
+		"通过光猫 Web 后台切拨号方式重新拨号，换掉被运营商 UDP QoS 绑定的公网 IP。手动重拨在设备详情页；这里配置定时、UDP 监测与 Ntfy 通知。": "Force a modem redial via its web UI to replace the public IP an ISP UDP QoS policy is bound to. Manual redial lives on the device page; configure schedule, UDP monitoring and Ntfy here.",
+		"启用重拨功能":    "Enable redial",
+		"开启":        "On",
 		"目标 WAN 名称": "Target WAN name",
-		"光猫里负责上网的 WAN 连接名（子串匹配，如 2_INTERNET_R_VID_3961）":
-			"Name of the internet WAN connection (substring match, e.g. 2_INTERNET_R_VID_3961)",
+		"光猫里负责上网的 WAN 连接名（子串匹配，如 2_INTERNET_R_VID_3961）": "Name of the internet WAN connection (substring match, e.g. 2_INTERNET_R_VID_3961)",
 		"断开等待 (秒)": "Disconnect wait (s)",
-		"切 Manual 后等 PPPoE 彻底下线的停顿，默认 3 秒":
-			"Pause after switching to Manual so PPPoE fully drops (default 3s)",
+		"切 Manual 后等 PPPoE 彻底下线的停顿，默认 3 秒": "Pause after switching to Manual so PPPoE fully drops (default 3s)",
 		"定时重拨": "Scheduled redial",
-		"启用": "Enable",
-		"5 段 cron；默认每天凌晨 4 点。绑定「主重拨设备」执行。":
-			"5-field cron; default 04:00 daily. Runs against the primary redial device.",
+		"启用":   "Enable",
+		"5 段 cron；默认每天凌晨 4 点。绑定「主重拨设备」执行。": "5-field cron; default 04:00 daily. Runs against the primary redial device.",
 		"UDP QoS 监测": "UDP QoS monitor",
-		"周期性探测高敏 UDP 目标（DNS/STUN/NTP），连续全不通自动重拨换 IP。":
-			"Probes sensitive UDP targets (DNS/STUN/NTP); auto-redials after consecutive all-fail rounds.",
+		"周期性探测高敏 UDP 目标（DNS/STUN/NTP），连续全不通自动重拨换 IP。": "Probes sensitive UDP targets (DNS/STUN/NTP); auto-redials after consecutive all-fail rounds.",
 		"探测周期 (秒)": "Probe interval (s)",
-		"连续阈值": "Fail threshold",
-		"冷却 (秒)": "Cooldown (s)",
+		"连续阈值":     "Fail threshold",
+		"冷却 (秒)":   "Cooldown (s)",
 		"UDP 目标列表": "UDP targets",
-		"逗号/空格分隔 host:port；留空用内置默认":
-			"Comma/space separated host:port; empty = built-in defaults",
-		"Ntfy 通知": "Ntfy notifications",
-		"topic": "topic",
-		"Token（可选）": "Token (optional)",
-		"（已设置，留空不改）": "(set — leave blank to keep)",
-		"通知事件": "Notify on",
-		"手动": "Manual",
-		"定时": "Scheduled",
-		"QoS 解限": "QoS lift",
-		"失败告警": "Failures",
-		"保存重拨配置": "Save redial settings",
-		"重拨配置已保存，立即生效": "Redial settings saved; effective immediately",
-		"立即探测一轮": "Probe once now",
+		"逗号/空格分隔 host:port；留空用内置默认": "Comma/space separated host:port; empty = built-in defaults",
+		"Ntfy 通知":         "Ntfy notifications",
+		"topic":           "topic",
+		"Token（可选）":       "Token (optional)",
+		"（已设置，留空不改）":      "(set — leave blank to keep)",
+		"通知事件":            "Notify on",
+		"手动":              "Manual",
+		"定时":              "Scheduled",
+		"QoS 解限":          "QoS lift",
+		"失败告警":            "Failures",
+		"保存重拨配置":          "Save redial settings",
+		"重拨配置已保存，立即生效":    "Redial settings saved; effective immediately",
+		"立即探测一轮":          "Probe once now",
 		"最近一轮 UDP 连通性看板：": "Latest UDP connectivity board:",
 	})
 }
@@ -808,68 +798,65 @@ func init() {
 		"当前公网 IP": "Public IP",
 		"连接状态":    "Connection",
 		"拨号模式":    "Dial mode",
-		"目标 WAN":   "Target WAN",
+		"目标 WAN":  "Target WAN",
 		"刷新状态":    "Refresh status",
 		"清空日志":    "Clear log",
-		"重拨完成，5 秒后自动收起日志（点「立即重拨换 IP」可再次触发）":
-			"Redial finished; the log collapses in 5s (click the button above to redial again)",
+		"重拨完成，5 秒后自动收起日志（点「立即重拨换 IP」可再次触发）": "Redial finished; the log collapses in 5s (click the button above to redial again)",
 
 		// 设置四块
-		"光猫配置":            "Modem settings",
-		"定时重拨":            "Scheduled redial",
-		"监测重拨":            "QoS monitor",
-		"消息推送":            "Notifications",
-		"启用定时自动重拨":         "Enable scheduled redial",
-		"Cron 表达式":          "Cron expression",
-		"主重拨设备":           "Primary redial device",
-		"（不选：定时与 QoS 不自动重拨）": "(none: scheduled / QoS auto-redial disabled)",
-		"定时重拨与 UDP QoS 自动重拨作用在这一台（家庭场景通常是出口光猫）":
-			"Scheduled and UDP QoS auto-redial target this device (usually the home gateway modem)",
-		"启用 UDP 连通性监测":     "Enable UDP connectivity monitor",
-		"实时连通性监测日志":       "Live connectivity log",
-		"（暂无实时监测数据；点「立即探测一轮」或开启监测后自动刷新）":
-			"(No live data yet; click “Probe once now” or enable the monitor)",
-		"QoS 触发重拨历史": "QoS redial history",
-		"（暂无 QoS 触发记录）": "(No QoS trigger records)",
-		"清空 QoS 日志":     "Clear QoS log",
-		"确定清空 QoS 触发历史日志吗？": "Clear the QoS trigger history log?",
+		"光猫配置":     "Modem settings",
+		"定时重拨":     "Scheduled redial",
+		"监测重拨":     "QoS monitor",
+		"消息推送":     "Notifications",
+		"启用定时自动重拨": "Enable scheduled redial",
+		"Cron 表达式": "Cron expression",
+		"主重拨设备":    "Primary redial device",
+		"（不选：定时与 QoS 不自动重拨）":                    "(none: scheduled / QoS auto-redial disabled)",
+		"定时重拨与 UDP QoS 自动重拨作用在这一台（家庭场景通常是出口光猫）": "Scheduled and UDP QoS auto-redial target this device (usually the home gateway modem)",
+		"启用 UDP 连通性监测":                          "Enable UDP connectivity monitor",
+		"实时连通性监测日志":                             "Live connectivity log",
+		"（暂无实时监测数据；点「立即探测一轮」或开启监测后自动刷新）":        "(No live data yet; click “Probe once now” or enable the monitor)",
+		"QoS 触发重拨历史":                            "QoS redial history",
+		"（暂无 QoS 触发记录）":                         "(No QoS trigger records)",
+		"清空 QoS 日志":                             "Clear QoS log",
+		"确定清空 QoS 触发历史日志吗？":                     "Clear the QoS trigger history log?",
 
 		// Ntfy 测试 / 更新
-		"发送测试通知":  "Send test notification",
-		"发送中…":     "Sending…",
-		"测试通知已发送":  "Test notification sent",
-		"发送失败":     "Send failed",
-		"检查更新":     "Check for updates",
-		"检查中…":     "Checking…",
-		"检查失败":     "Check failed",
-		"打开 Releases": "Open Releases",
-		"手动重拨完成时通知":         "Notify on manual redial",
-		"定时自动重拨完成时通知":       "Notify on scheduled redial",
+		"发送测试通知":               "Send test notification",
+		"发送中…":                 "Sending…",
+		"测试通知已发送":              "Test notification sent",
+		"发送失败":                 "Send failed",
+		"检查更新":                 "Check for updates",
+		"检查中…":                 "Checking…",
+		"检查失败":                 "Check failed",
+		"打开 Releases":          "Open Releases",
+		"手动重拨完成时通知":            "Notify on manual redial",
+		"定时自动重拨完成时通知":          "Notify on scheduled redial",
 		"UDP QoS 阻断触发换 IP 时通知": "Notify when QoS lift redials",
-		"重拨失败告警通知":          "Notify on redial failure",
+		"重拨失败告警通知":             "Notify on redial failure",
 	})
 }
 
 // 重拨状态卡片文案（后端 FormatWanStatus / FormatTrigger / QueryStatus 产出）。
 func init() {
 	Register(map[string]string{
-		"未启用":           "Disabled",
-		"未配置":           "Not configured",
-		"未知":            "Unknown",
-		"已连接":          "Connected",
-		"连接中":          "Connecting",
-		"已断开":          "Disconnected",
-		"自动拨号":         "Always-on",
-		"手动拨号":         "Manual",
-		"按需拨号":         "On-demand",
-		"重拨中...":        "Redialing...",
-		"重拨中…":         "Redialing…",
-		"登录失败":         "Login failed",
-		"未找到指定 WAN":     "Target WAN not found",
-		"未找到指定WAN":      "Target WAN not found",
-		"正在获取新IP...":     "Fetching new IP...",
-		"切换中":          "Switching",
-		"错误":            "Error",
+		"未启用":               "Disabled",
+		"未配置":               "Not configured",
+		"未知":                "Unknown",
+		"已连接":               "Connected",
+		"连接中":               "Connecting",
+		"已断开":               "Disconnected",
+		"自动拨号":              "Always-on",
+		"手动拨号":              "Manual",
+		"按需拨号":              "On-demand",
+		"重拨中...":            "Redialing...",
+		"重拨中…":              "Redialing…",
+		"登录失败":              "Login failed",
+		"未找到指定 WAN":         "Target WAN not found",
+		"未找到指定WAN":          "Target WAN not found",
+		"正在获取新IP...":        "Fetching new IP...",
+		"切换中":               "Switching",
+		"错误":                "Error",
 		"未找到包含 %q 的 WAN 连接": "No WAN matching %q",
 	})
 }
@@ -877,32 +864,30 @@ func init() {
 // WAN 增删 / 上游 go-acs 吸收能力的界面文案。
 func init() {
 	Register(map[string]string{
-		"确定删除这条 WAN 连接吗？设备会立刻断开该连接（上网业务会中断）。":
-			"Delete this WAN connection? The device drops it immediately (internet will go down).",
+		"确定删除这条 WAN 连接吗？设备会立刻断开该连接（上网业务会中断）。": "Delete this WAN connection? The device drops it immediately (internet will go down).",
 		"删除":          "Delete",
 		"新增 WAN 连接":   "Add WAN connection",
 		"IP 路由":       "IP routed",
 		"IP 桥接":       "IP bridged",
-		"路由":         "routed",
-		"桥接":         "bridged",
+		"路由":          "routed",
+		"桥接":          "bridged",
 		"连接名（留空自动生成）": "Connection name (auto if empty)",
-		"用户名":        "Username",
-		"密码":         "Password",
+		"用户名":         "Username",
+		"密码":          "Password",
 		"新建 WAN":      "Create WAN",
-		"新建后设备会立刻开始拨号；VLAN / 服务类型 / 绑定会一次性配好。结果在「任务」列表里。":
-			"The device starts dialing immediately; VLAN / service type / bindings are set in one shot. Results appear in the task list.",
+		"新建后设备会立刻开始拨号；VLAN / 服务类型 / 绑定会一次性配好。结果在「任务」列表里。": "The device starts dialing immediately; VLAN / service type / bindings are set in one shot. Results appear in the task list.",
 	})
 }
 
 // 以太网口 / 概览刷新（吸收自上游 go-acs）。
 func init() {
 	Register(map[string]string{
-		"以太网口":           "Ethernet ports",
+		"以太网口":              "Ethernet ports",
 		"共 %d 个口，已连接 %d 个。": "%d ports, %d up.",
-		"端口":            "Port",
-		"速率":            "Speed",
-		"双工":            "Duplex",
-		"收发流量":          "Traffic",
+		"端口":                "Port",
+		"速率":                "Speed",
+		"双工":                "Duplex",
+		"收发流量":              "Traffic",
 	})
 }
 
@@ -917,19 +902,15 @@ func init() {
 func init() {
 	Register(map[string]string{
 		"编辑 WAN": "Edit WAN",
-		"只下发改过的字段。改 VLAN / 连接类型可能让该连接短暂断开，确认前请确保你知道这个连接是干什么的。":
-			"Only changed fields are written. Changing VLAN / connection type may briefly drop the link — make sure you know what this connection carries.",
-		"确定下发这些 WAN 修改吗？改 VLAN 或连接类型可能让设备断网或重新拨号。":
-			"Apply these WAN changes? VLAN / connection-type changes may drop the network or force a redial.",
-		"下发修改": "Apply changes",
+		"只下发改过的字段。改 VLAN / 连接类型可能让该连接短暂断开，确认前请确保你知道这个连接是干什么的。": "Only changed fields are written. Changing VLAN / connection type may briefly drop the link — make sure you know what this connection carries.",
+		"确定下发这些 WAN 修改吗？改 VLAN 或连接类型可能让设备断网或重新拨号。":             "Apply these WAN changes? VLAN / connection-type changes may drop the network or force a redial.",
+		"下发修改":   "Apply changes",
 		"删除 WAN": "Delete WAN",
-		"删除会立即下发到设备（整条连接，含它的 VLAN / 绑定配置）；删错可能导致断网。":
-			"Delete is sent immediately (the whole connection, including VLAN / bindings); a mistake can break connectivity.",
-		"确定要删除这条 WAN 连接吗？设备上会立刻删除它，正在用的上网/IPTV 业务会中断。":
-			"Delete this WAN connection? It is removed immediately and internet/IPTV on it will stop.",
-		"只读":    "read-only",
-		"已启用":   "enabled",
-		"已关闭":   "disabled",
+		"删除会立即下发到设备（整条连接，含它的 VLAN / 绑定配置）；删错可能导致断网。":   "Delete is sent immediately (the whole connection, including VLAN / bindings); a mistake can break connectivity.",
+		"确定要删除这条 WAN 连接吗？设备上会立刻删除它，正在用的上网/IPTV 业务会中断。": "Delete this WAN connection? It is removed immediately and internet/IPTV on it will stop.",
+		"只读":      "read-only",
+		"已启用":     "enabled",
+		"已关闭":     "disabled",
 		"为空表示不修改": "empty = unchanged",
 		"没有检测到改动，未下发任何参数。": "No changes detected; nothing was written.",
 	})
@@ -938,34 +919,31 @@ func init() {
 // WAN 编辑表单字段标签与提示（WanForm 产出的后端文案）。
 func init() {
 	Register(map[string]string{
-		"启用":           "Enable",
-		"连接名称":         "Connection name",
-		"华为把 VLAN 编在名字末尾（如 _VID_14），改 VLAN 时这里会自动同步":
-			"Huawei encodes VLAN at the end of the name (e.g. _VID_14); changing VLAN auto-syncs it",
-		"VLAN 标签":       "VLAN tag",
-		"0 = 不打 VLAN 标签；改完可能需要设备重新拨号":
-			"0 = untagged; the device may need to redial after a change",
-		"连接类型":         "Connection type",
-		"服务类型":         "Service type",
-		"INTERNET / TR069 / IPTV …；华为的连接名里也带这个业务类型":
-			"INTERNET / TR069 / IPTV …; Huawei names also carry this service type",
+		"启用":   "Enable",
+		"连接名称": "Connection name",
+		"华为把 VLAN 编在名字末尾（如 _VID_14），改 VLAN 时这里会自动同步": "Huawei encodes VLAN at the end of the name (e.g. _VID_14); changing VLAN auto-syncs it",
+		"VLAN 标签": "VLAN tag",
+		"0 = 不打 VLAN 标签；改完可能需要设备重新拨号": "0 = untagged; the device may need to redial after a change",
+		"连接类型": "Connection type",
+		"服务类型": "Service type",
+		"INTERNET / TR069 / IPTV …；华为的连接名里也带这个业务类型": "INTERNET / TR069 / IPTV …; Huawei names also carry this service type",
 		"INTERNET / TR069 / IPTV …": "INTERNET / TR069 / IPTV …",
-		"寻址方式":         "Addressing",
-		"选「静态」才需要填下面的 IP / 网关": "IP / gateway below are only needed for Static",
-		"启用 NAT":       "Enable NAT",
-		"PPPoE 用户名":     "PPPoE username",
-		"PPPoE 密码":      "PPPoE password",
-		"IP 地址":        "IP address",
+		"寻址方式":                      "Addressing",
+		"选「静态」才需要填下面的 IP / 网关":      "IP / gateway below are only needed for Static",
+		"启用 NAT":                    "Enable NAT",
+		"PPPoE 用户名":                 "PPPoE username",
+		"PPPoE 密码":                  "PPPoE password",
+		"IP 地址":                     "IP address",
 		"DHCP 下由服务器分配，填了也不生效": "Assigned by the server under DHCP; filling it has no effect",
-		"DHCP 下由服务器分配": "Assigned by the server under DHCP",
-		"子网掩码":         "Subnet mask",
-		"默认网关":         "Default gateway",
-		"DNS 服务器":       "DNS servers",
-		"多个地址用逗号分隔":     "Separate multiple addresses with commas",
-		"MTU":          "MTU",
-		"接口绑定":         "Interface binding",
-		"静态":          "Static",
-		"名称":          "Name",
+		"DHCP 下由服务器分配":        "Assigned by the server under DHCP",
+		"子网掩码":                "Subnet mask",
+		"默认网关":                "Default gateway",
+		"DNS 服务器":             "DNS servers",
+		"多个地址用逗号分隔":           "Separate multiple addresses with commas",
+		"MTU":                 "MTU",
+		"接口绑定":                "Interface binding",
+		"静态":                  "Static",
+		"名称":                  "Name",
 	})
 }
 
@@ -973,9 +951,8 @@ func init() {
 func init() {
 	Register(map[string]string{
 		"一键升级": "Upgrade now",
-		"确定要升级到最新版吗？升级会替换本机二进制并重启服务，失败会自动回滚。":
-			"Upgrade to the latest release? The local binary is replaced and the service restarted; failures roll back automatically.",
-		"升级完成，请刷新页面确认版本": "Upgrade done; refresh the page to confirm the version",
+		"确定要升级到最新版吗？升级会替换本机二进制并重启服务，失败会自动回滚。": "Upgrade to the latest release? The local binary is replaced and the service restarted; failures roll back automatically.",
+		"升级完成，请刷新页面确认版本":                      "Upgrade done; refresh the page to confirm the version",
 	})
 }
 
@@ -983,7 +960,6 @@ func init() {
 func init() {
 	Register(map[string]string{
 		"备份配置": "Backup config",
-		"确定让设备备份配置到 ACS 吗？设备会把配置文件推送过来（可能包含敏感信息，落在服务器 files/backups/）。":
-			"Ask the device to back up its config to the ACS? The file may contain secrets and will be stored under files/backups/.",
+		"确定让设备备份配置到 ACS 吗？设备会把配置文件推送过来（可能包含敏感信息，落在服务器 files/backups/）。": "Ask the device to back up its config to the ACS? The file may contain secrets and will be stored under files/backups/.",
 	})
 }

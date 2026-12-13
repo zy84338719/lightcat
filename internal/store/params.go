@@ -388,4 +388,3 @@ func (s *Store) DeleteParamsPrefix(deviceID int64, prefix string) (int, error) {
 	n, _ := res.RowsAffected()
 	return int(n), nil
 }
-

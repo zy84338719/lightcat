@@ -80,17 +80,17 @@ func TestWanFormAndSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	formVals := url.Values{
-		"conn_0":          {"1"},
-		"h_c0_vlan":       {"1"},
-		"c0_vlan":         {"100"},
-		"h_c0_name":       {"1"},
-		"c0_name":         {"1_INTERNET_R_VID_41"},
-		"h_c0_enable":     {"1"},
-		"c0_enable":       {"1"},
-		"h_c0_nat":        {"1"},
-		"c0_nat":          {"1"},
-		"h_c0_conn_type":  {"1"},
-		"c0_conn_type":    {"IP_Routed"},
+		"conn_0":         {"1"},
+		"h_c0_vlan":      {"1"},
+		"c0_vlan":        {"100"},
+		"h_c0_name":      {"1"},
+		"c0_name":        {"1_INTERNET_R_VID_41"},
+		"h_c0_enable":    {"1"},
+		"c0_enable":      {"1"},
+		"h_c0_nat":       {"1"},
+		"c0_nat":         {"1"},
+		"h_c0_conn_type": {"1"},
+		"c0_conn_type":   {"IP_Routed"},
 	}
 	req := httptest.NewRequest(http.MethodPost, "/devices/"+strconv.FormatInt(id, 10)+"/wan",
 		strings.NewReader(formVals.Encode()))
