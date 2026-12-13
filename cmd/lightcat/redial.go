@@ -300,7 +300,7 @@ func lightcatVersion() string {
 	if v := strings.TrimSpace(buildVersion); v != "" {
 		return v
 	}
-	return "1.7.0"
+	return "1.8.0"
 }
 
 // buildVersion 可由 -ldflags "-X main.buildVersion=vX.Y.Z" 注入。
