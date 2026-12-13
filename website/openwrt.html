@@ -25,7 +25,7 @@
 </head>
 <body>
 <header class="top">
-  <h1><a href="index.html">LightCat 光猫管家<span class="ver" title="当前版本">v1.8.0</span></a></h1>
+  <h1><a href="index.html">LightCat 光猫管家<span class="ver" title="当前版本">v1.9.0</span></a></h1>
   <nav class="nav">
     <a class="ghost" href="overview.html"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>设备列表</a>
     <a class="ghost" href="overview.html#inventory"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>清单</a>
@@ -132,10 +132,10 @@ scripts/build-openwrt-packages.sh --goarch arm64 -a aarch64_cortex-a53
 # 只打包，二进制自己编好放 files/ 里
 scripts/build-openwrt-packages.sh -a aarch64_cortex-a53</pre>
   <div class="hint" style="margin:8px 0 10px">产物在 <span class="mono">dist/openwrt/</span>（两个包 × 两种格式）：</div>
-  <pre class="mono" style="max-height:320px;overflow:auto;background:#0f1419;color:#c9d1d9;padding:12px;border-radius:8px;font-size:12px">lightcat-redial_1.8.0-r1_aarch64_cortex-a53.ipk          # CLI，opkg
-lightcat-redial-1.8.0-r1_aarch64_cortex-a53.apk          # CLI，apk
-luci-app-lightcat-redial_1.8.0-r1_all.ipk                # LuCI 界面，opkg
-luci-app-lightcat-redial-1.8.0-r1.apk                    # LuCI 界面，apk</pre>
+  <pre class="mono" style="max-height:320px;overflow:auto;background:#0f1419;color:#c9d1d9;padding:12px;border-radius:8px;font-size:12px">lightcat-redial_1.9.0-r1_aarch64_cortex-a53.ipk          # CLI，opkg
+lightcat-redial-1.9.0-r1_aarch64_cortex-a53.apk          # CLI，apk
+luci-app-lightcat-redial_1.9.0-r1_all.ipk                # LuCI 界面，opkg
+luci-app-lightcat-redial-1.9.0-r1.apk                    # LuCI 界面，apk</pre>
 
   <h2><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>架构对照</h2>
   <div class="hint" style="margin:-4px 0 10px">
