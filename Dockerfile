@@ -20,8 +20,10 @@ WORKDIR /src
 # 海外/内网自建代理可覆盖：docker build --build-arg GOPROXY=https://proxy.golang.org,direct .
 ARG GOPROXY=https://goproxy.cn,https://proxy.golang.org,direct
 ENV GOPROXY=$GOPROXY
-# 依赖层单独缓存：只有 go.mod / go.sum 变了才重新下载
+# 依赖层单独缓存：只有 go.mod / go.sum / third_party 变了才重新下载
+# third_party/requestid 是 go.mod replace 的本地补丁，go mod download 就要读它
 COPY go.mod go.sum ./
+COPY third_party/ third_party/
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 ARG TARGETOS TARGETARCH
