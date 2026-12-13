@@ -92,8 +92,11 @@ jobs:
           set -euo pipefail
           ver="${{ steps.ver.outputs.version }}"
           for arch in amd64 arm64; do
-            tar xzf "dist/lightcat-${ver}-linux-${arch}.tar.gz" -O "lightcat-${ver}-linux-${arch}/lightcat" > "/tmp/lightcat-${arch}"
-            got=$(file -b "/tmp/lightcat-${arch}")
+            # 完整解压再验：包里 lightcat 是 acs 的硬链接，tar -O 抽链接条目只会得到空文件
+            d=$(mktemp -d)
+            tar xzf "dist/lightcat-${ver}-linux-${arch}.tar.gz" -C "$d"
+            got=$(file -b "$d/lightcat-${ver}-linux-${arch}/lightcat")
+            rm -rf "$d"
             case "$arch:$got" in
               amd64:*x86-64*)  echo "✓ amd64 包：$got" ;;
               arm64:*aarch64*) echo "✓ arm64 包：$got" ;;
