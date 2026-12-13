@@ -41,7 +41,7 @@ const statusCacheTTL = 5 * time.Second
 // QueryStatus 查光猫 WAN 状态（登录 → getwanlist → 找目标 → logout）。
 // force=true 跳过缓存。重拨进行中直接返回「重拨中…」，绝不并发登录光猫。
 func (m *Manager) QueryStatus(force bool) Status {
-	cfg := LoadConfig(m.st)
+	cfg := m.LoadConfigCached()
 
 	if !cfg.Enabled {
 		return Status{
@@ -256,7 +256,7 @@ func (m *Manager) loadQoSLog() {
 
 // TestNtfy 发一条测试通知（面板「发送测试通知」按钮 / CLI --test-ntfy）。
 func (m *Manager) TestNtfy() error {
-	cfg := LoadConfig(m.st)
+	cfg := m.LoadConfigCached()
 	if !cfg.NtfyEnabled {
 		return fmt.Errorf("未启用 Ntfy 通知")
 	}

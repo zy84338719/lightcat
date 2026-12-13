@@ -376,7 +376,7 @@ type Request struct {
 
 // Run 执行一次重拨（单飞）。返回结果与错误（业务失败也在 Result.FailReason）。
 func (m *Manager) Run(ctx context.Context, req Request) (ontweb.RedialResult, error) {
-	cfg := LoadConfig(m.st)
+	cfg := m.LoadConfigCached()
 	deviceID := req.DeviceID
 	key := strconv.FormatInt(deviceID, 10)
 	if deviceID == 0 {
@@ -776,7 +776,7 @@ func (m *Manager) loopQoS(ctx context.Context) {
 
 // TestQoS 立即探测一轮（面板按钮）。
 func (m *Manager) TestQoS() ProbeRound {
-	cfg := LoadConfig(m.st)
+	cfg := m.LoadConfigCached()
 	round := ProbeAll(cfg.QoSTargets, DefaultUdpTimeout, false)
 	round.Threshold = cfg.QoSThreshold
 	round.Consecutive = 0
