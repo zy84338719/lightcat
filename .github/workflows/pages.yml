@@ -57,5 +57,11 @@ jobs:
         with:
           path: website
 
+      # artifact 上传「成功」后元数据有传播延迟，deploy 立刻读会报
+      # "No artifacts named github-pages were found"（push 触发稳定复现，
+      # 手动触发偶发通过）。等 15 秒绕过。
+      - name: 等 artifact 元数据可见
+        run: sleep 15
+
       - id: deployment
         uses: actions/deploy-pages@v5
