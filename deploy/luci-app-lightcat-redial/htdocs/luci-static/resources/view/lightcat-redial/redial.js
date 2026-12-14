@@ -4,7 +4,7 @@
 'require fs';
 'require ui';
 
-var PLUGIN_VERSION = 'v1.9.0';
+var PLUGIN_VERSION = 'v1.9.1';
 var CLI = '/usr/bin/lightcat-redial';
 var LOG_FILE = '/tmp/log/lightcat-redial.log';
 var UPDATE_CACHE = '/tmp/log/lightcat-redial-update-cache.json';
